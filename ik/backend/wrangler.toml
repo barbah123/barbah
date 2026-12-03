@@ -1,0 +1,13 @@
+name = "ik-api"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+account_id = "3e1b8b1eb88b15ef011e981b60b05e77"
+
+# JWT_SECRET secret olarak ayarlanır (CI ilk deploy'da bir kez üretir):
+#   wrangler secret put JWT_SECRET
+# Yerel geliştirme için .dev.vars dosyası (bkz. .dev.vars.example).
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ik-db"
+database_id = "placeholder"

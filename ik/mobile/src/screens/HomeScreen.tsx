@@ -1,0 +1,186 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { api, AttendanceEvent, Me, Today } from '../api';
+import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../signals';
+import { colors, duration, hhmm } from '../theme';
+import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
+
+export type Nav = 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace';
+
+export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) => void; onLogout: () => void }) {
+  const [today, setToday] = useState<Today | null>(null);
+  const [wifi, setWifi] = useState<WifiInfo | null>(null);
+  const [deviceStatus, setDeviceStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [last, setLast] = useState<AttendanceEvent | null>(null);
+  const [fetchedAt, setFetchedAt] = useState(0);
+  const [, tick] = useState(0);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [t, w] = await Promise.all([api.attendance.today(), readWifi()]);
+      setToday(t);
+      setFetchedAt(Date.now());
+      setWifi(w);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    (async () => {
+      try {
+        const r = await api.devices.register({ device_uid: await getDeviceUid(), ...deviceInfo() });
+        setDeviceStatus(r.status);
+      } catch (e: any) {
+        setDeviceStatus(e.status === 409 ? 'conflict' : null);
+      }
+    })();
+    const t = setInterval(() => tick((x) => x + 1), 30_000); // çalışılan süreyi canlı güncelle
+    return () => clearInterval(t);
+  }, [load]);
+
+  async function punch() {
+    if (!today) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const [loc, w, device_uid] = await Promise.all([readLocation(), readWifi(), getDeviceUid()]);
+      setWifi(w);
+      const ev = await api.attendance.punch({
+        type: today.next_action,
+        device_uid,
+        ssid: w.ssid,
+        bssid: w.bssid,
+        ...(loc ?? {}),
+      });
+      setLast(ev);
+      if (ev.status === 'flagged') {
+        Alert.alert(
+          'Kayıt onaya gönderildi',
+          `${ev.reason_labels.join('\n')}\n\nKaydınız alındı; yöneticiniz onayladığında geçerli olacak.`
+        );
+      }
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const isIn = today?.next_action === 'out';
+  const liveWorked = today
+    ? today.worked_seconds + (today.open ? Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000)) : 0)
+    : 0;
+  const canManage = me.role !== 'employee';
+  const isHR = me.role === 'admin' || me.role === 'hr';
+
+  return (
+    <View style={s.screen}>
+      <Header
+        title={me.company_name}
+        right={
+          <Pressable onPress={() => Alert.alert('Çıkış', 'Oturum kapatılsın mı?', [
+            { text: 'Vazgeç', style: 'cancel' },
+            { text: 'Çıkış yap', style: 'destructive', onPress: onLogout },
+          ])}>
+            <Text style={{ color: colors.sub, fontWeight: '600' }}>Çıkış</Text>
+          </Pressable>
+        }
+      />
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+      >
+        <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Merhaba {me.first_name}</Text>
+        <Text style={[s.sub, { marginBottom: 16 }]}>
+          {[me.title, me.department_name].filter(Boolean).join(' · ') || ' '}
+        </Text>
+
+        <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
+          <Badge text={isIn ? 'İŞTE' : 'DIŞARIDA'} color={isIn ? colors.in : colors.sub} />
+          <Text style={{ fontSize: 34, fontWeight: '800', color: colors.text, marginTop: 10 }}>
+            {today ? duration(liveWorked) : '—'}
+          </Text>
+          <Text style={s.sub}>Bugün çalışılan süre</Text>
+          <View style={[s.row, { marginTop: 14, gap: 24 }]}>
+            <View style={{ alignItems: 'center' }}>
+              <Text style={s.sub}>İlk giriş</Text>
+              <Text style={[s.text, { fontWeight: '700' }]}>{hhmm(today?.first_in)}</Text>
+            </View>
+            <View style={{ alignItems: 'center' }}>
+              <Text style={s.sub}>Son çıkış</Text>
+              <Text style={[s.text, { fontWeight: '700' }]}>{hhmm(today?.last_out)}</Text>
+            </View>
+          </View>
+          <Button
+            title={isIn ? 'Çıkış yap' : 'İşe giriş yap'}
+            color={isIn ? colors.out : colors.in}
+            onPress={punch}
+            loading={busy}
+            disabled={!today}
+            style={{ alignSelf: 'stretch', marginTop: 20, paddingVertical: 18 }}
+          />
+          <ErrorText text={error} />
+          <Text style={[s.sub, { marginTop: 10, fontSize: 12, textAlign: 'center' }]}>
+            {wifi?.connected ? `Wi-Fi: ${wifi.ssid ?? 'bağlı'}` : 'Wi-Fi bağlı değil'}
+            {'  ·  '}
+            {deviceStatus === 'approved' ? 'Cihaz onaylı' : deviceStatus === 'pending' ? 'Cihaz onay bekliyor' : deviceStatus === 'conflict' ? 'Cihaz başka çalışana kayıtlı' : 'Cihaz kontrol ediliyor'}
+          </Text>
+          {last && (
+            <Text style={[s.sub, { marginTop: 6, fontSize: 12 }]}>
+              Son kayıt {hhmm(last.ts)} · {last.status === 'accepted' ? 'doğrulandı ✓' : 'onay bekliyor'}
+            </Text>
+          )}
+        </Card>
+
+        {today && today.events.length > 0 && (
+          <Card>
+            <Text style={s.h2}>Bugünkü hareketler</Text>
+            {today.events.map((e) => (
+              <View key={e.id} style={[s.row, { justifyContent: 'space-between', paddingVertical: 6 }]}>
+                <Text style={s.text}>{e.type === 'in' ? '→ Giriş' : '← Çıkış'}  {hhmm(e.ts)}</Text>
+                <StatusBadge status={e.status} />
+              </View>
+            ))}
+          </Card>
+        )}
+
+        <Menu label="Geçmişim" onPress={() => go('History')} />
+        {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
+        {canManage && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
+        {isHR && <Menu label="Çalışanlar" onPress={() => go('Employees')} />}
+        {isHR && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function StatusBadge({ status }: { status: AttendanceEvent['status'] }) {
+  const map = {
+    accepted: ['Doğrulandı', colors.in],
+    approved: ['Onaylandı', colors.in],
+    flagged: ['Onay bekliyor', colors.warn],
+    rejected: ['Reddedildi', colors.danger],
+  } as const;
+  const [t, c] = map[status];
+  return <Badge text={t} color={c} />;
+}
+
+function Menu({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress}>
+      {({ pressed }) => (
+        <Card style={{ flexDirection: 'row', justifyContent: 'space-between', opacity: pressed ? 0.6 : 1 }}>
+          <Text style={[s.text, { fontWeight: '600' }]}>{label}</Text>
+          <Text style={{ color: colors.sub, fontSize: 18 }}>›</Text>
+        </Card>
+      )}
+    </Pressable>
+  );
+}

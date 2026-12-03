@@ -1,0 +1,219 @@
+import * as SecureStore from 'expo-secure-store';
+
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://ik-api.barbah.workers.dev';
+const TOKEN_KEY = 'ik_token';
+
+export type Role = 'admin' | 'hr' | 'manager' | 'employee';
+
+export interface Me {
+  id: string;
+  user_id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  title: string | null;
+  role: Role;
+  company_name: string;
+  department_name: string | null;
+  workplace_id: string | null;
+  workplace_name: string | null;
+}
+
+export interface AttendanceEvent {
+  id: string;
+  employee_id: string;
+  employee_name?: string;
+  type: 'in' | 'out';
+  ts: number;
+  status: 'accepted' | 'flagged' | 'approved' | 'rejected';
+  source: 'app' | 'manual';
+  reasons: string[];
+  reason_labels: string[];
+  signals: {
+    ip_match?: boolean;
+    bssid_match?: boolean;
+    gps?: { distance_m: number; accuracy_m: number | null; within: boolean } | null;
+    device?: string;
+    mocked?: boolean;
+  };
+  note: string | null;
+}
+
+export interface Day {
+  date: string;
+  first_in: number | null;
+  last_out: number | null;
+  worked_seconds: number;
+  open: boolean;
+  missing_out: boolean;
+  flagged: number;
+  events: AttendanceEvent[];
+}
+
+export interface Today extends Day {
+  next_action: 'in' | 'out';
+  open_since: number | null;
+}
+
+export interface DailyRow {
+  id: string;
+  first_name: string;
+  last_name: string;
+  title: string | null;
+  department_name: string | null;
+  first_in: number | null;
+  last_out: number | null;
+  worked_seconds: number;
+  open: boolean;
+  missing_out: boolean;
+  flagged: number;
+  state: 'iceride' | 'cikti' | 'gelmedi';
+}
+
+export interface Daily {
+  date: string;
+  totals: { employees: number; present: number; inside: number; absent: number; flagged: number };
+  rows: DailyRow[];
+}
+
+export interface Employee {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  title: string | null;
+  department_id: string | null;
+  department_name: string | null;
+  status: 'active' | 'passive';
+  role?: Role | null;
+  phone?: string | null;
+  hire_date?: string | null;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  employee_count: number;
+}
+
+export interface Workplace {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  radius_m: number;
+  allowed_ips: string[];
+  wifi_bssids: string[];
+  require_device_binding: boolean;
+}
+
+export interface Device {
+  id: string;
+  employee_id: string;
+  employee_name: string;
+  platform: string | null;
+  model: string | null;
+  status: 'pending' | 'approved' | 'revoked';
+  created_at: number;
+}
+
+export interface PunchInput {
+  type?: 'in' | 'out';
+  device_uid: string;
+  lat?: number;
+  lng?: number;
+  accuracy_m?: number | null;
+  is_mocked?: boolean;
+  ssid?: string | null;
+  bssid?: string | null;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      method: options.method ?? 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError(0, 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && token) onUnauthorized?.();
+  if (!res.ok) throw new ApiError(res.status, (data as any).error ?? (data as any).message ?? 'İstek başarısız');
+  return data as T;
+}
+
+const q = (params: Record<string, string | undefined>) => {
+  const s = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+    .join('&');
+  return s ? `?${s}` : '';
+};
+
+export const api = {
+  auth: {
+    async login(email: string, password: string) {
+      const r = await request<{ token: string }>('/auth/login', { method: 'POST', body: { email, password } });
+      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+    },
+    async setup(body: { company_name: string; first_name: string; last_name: string; email: string; password: string }) {
+      const r = await request<{ token: string }>('/auth/setup', { method: 'POST', body });
+      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+    },
+    logout: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+    hasSession: async () => !!(await SecureStore.getItemAsync(TOKEN_KEY)),
+  },
+  me: () => request<Me>('/me'),
+  network: () => request<{ ip: string | null }>('/me/network'),
+  devices: {
+    register: (body: { device_uid: string; platform: string; model: string | null }) =>
+      request<{ id: string; status: Device['status'] }>('/devices/register', { method: 'POST', body }),
+    list: (status?: string) => request<Device[]>(`/devices${q({ status })}`),
+    approve: (id: string) => request(`/devices/${id}/approve`, { method: 'POST' }),
+    revoke: (id: string) => request(`/devices/${id}/revoke`, { method: 'POST' }),
+  },
+  attendance: {
+    punch: (body: PunchInput) => request<AttendanceEvent>('/attendance/punch', { method: 'POST', body }),
+    today: () => request<Today>('/attendance/today'),
+    history: (p: { employee_id?: string; from?: string; to?: string } = {}) =>
+      request<Day[]>(`/attendance/history${q(p)}`),
+    daily: (date?: string) => request<Daily>(`/attendance/daily${q({ date })}`),
+    review: () => request<AttendanceEvent[]>('/attendance/review'),
+    decide: (id: string, decision: 'approve' | 'reject') =>
+      request(`/attendance/${id}/review`, { method: 'POST', body: { decision } }),
+  },
+  employees: {
+    list: (p: { q?: string; status?: string } = {}) => request<Employee[]>(`/employees${q(p)}`),
+    create: (body: Record<string, unknown>) => request<{ id: string }>('/employees', { method: 'POST', body }),
+  },
+  departments: {
+    list: () => request<Department[]>('/departments'),
+    create: (name: string) => request<{ id: string }>('/departments', { method: 'POST', body: { name } }),
+  },
+  workplaces: {
+    list: () => request<Workplace[]>('/workplaces'),
+    save: (w: Partial<Workplace> & { name: string }) =>
+      w.id
+        ? request(`/workplaces/${w.id}`, { method: 'PUT', body: w })
+        : request<{ id: string }>('/workplaces', { method: 'POST', body: w }),
+  },
+};

@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "İK",
+    "slug": "ik",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.barbah.ik",
+      "entitlements": {
+        "com.apple.developer.networking.wifi-info": true
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
+      }
+    },
+    "android": {
+      "package": "com.barbah.ik",
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE"],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
+        }
+      ]
+    ]
+  }
+}

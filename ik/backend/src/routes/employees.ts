@@ -1,0 +1,164 @@
+import type { Env } from '../index.ts';
+import { audit, authenticate, canSeeEmployee, isHR, requireRole } from '../lib/context.ts';
+import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
+import type { Role } from '../lib/jwt.ts';
+import { generateSalt, hashPassword, validatePassword } from '../lib/password.ts';
+import { isDate } from '../lib/time.ts';
+
+// Çalışanın düzenlenebilir alanları
+const FIELDS = [
+  'first_name', 'last_name', 'email', 'phone', 'department_id', 'title', 'manager_id', 'workplace_id',
+  'hire_date', 'employment_type', 'contract_end_date', 'work_mode',
+] as const;
+const DATE_FIELDS = new Set(['hire_date', 'contract_end_date']);
+const ROLES: Role[] = ['admin', 'hr', 'manager', 'employee'];
+
+// Herkesin görebileceği (rehber) alanlar
+const PUBLIC_COLS = `e.id, e.first_name, e.last_name, e.email, e.title, e.department_id, e.manager_id, e.status,
+  d.name AS department_name`;
+
+async function assertRefs(env: Env, tid: string, b: Record<string, unknown>) {
+  const refs: [string, string][] = [
+    ['department_id', 'departments'],
+    ['manager_id', 'employees'],
+    ['workplace_id', 'workplaces'],
+  ];
+  for (const [field, table] of refs) {
+    if (b[field]) {
+      const ok = await env.DB.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND tenant_id = ?`).bind(b[field], tid).first();
+      if (!ok) throw new HttpError(400, `Geçersiz ${field}`);
+    }
+  }
+  for (const f of DATE_FIELDS) if (b[f] && !isDate(b[f])) throw new HttpError(400, `${f} YYYY-AA-GG olmalı`);
+}
+
+export async function employeeRoutes(request: Request, env: Env, path: string): Promise<Response> {
+  const c = await authenticate(request, env);
+  const url = new URL(request.url);
+  let p: Record<string, string> | null;
+
+  if (path === '/employees' && request.method === 'GET') {
+    const status = url.searchParams.get('status') ?? 'active';
+    const q = url.searchParams.get('q')?.trim();
+    const dept = url.searchParams.get('department_id');
+    const where = ['e.tenant_id = ?'];
+    const args: unknown[] = [c.tid];
+    if (status !== 'all') { where.push('e.status = ?'); args.push(status); }
+    if (dept) { where.push('e.department_id = ?'); args.push(dept); }
+    if (q) {
+      where.push(`(e.first_name || ' ' || e.last_name LIKE ? OR e.email LIKE ? OR e.title LIKE ?)`);
+      args.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    const cols = isHR(c) ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.workplace_id, u.role` : PUBLIC_COLS;
+    const { results } = await env.DB.prepare(
+      `SELECT ${cols} FROM employees e
+       LEFT JOIN departments d ON d.id = e.department_id
+       LEFT JOIN users u ON u.employee_id = e.id
+       WHERE ${where.join(' AND ')} ORDER BY e.first_name, e.last_name`
+    )
+      .bind(...args)
+      .all();
+    return json(results);
+  }
+
+  if (path === '/employees' && request.method === 'POST') {
+    requireRole(c, 'admin', 'hr');
+    const b = await readJson<Record<string, any>>(request);
+    requireFields(b, ['first_name', 'last_name']);
+    await assertRefs(env, c.tid, b);
+    const id = crypto.randomUUID();
+    const cols = FIELDS.filter((f) => b[f] !== undefined);
+    const stmts = [
+      env.DB.prepare(
+        `INSERT INTO employees (id, tenant_id, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`
+      ).bind(id, c.tid, ...cols.map((f) => (f === 'email' ? String(b[f]).trim().toLowerCase() : b[f]))),
+    ];
+    // İsteğe bağlı: uygulamaya giriş hesabı
+    if (b.login) {
+      const email = String(b.login.email ?? b.email ?? '').trim().toLowerCase();
+      if (!email) throw new HttpError(400, 'Giriş hesabı için e-posta gerekli');
+      const pwErr = validatePassword(b.login.password);
+      if (pwErr) throw new HttpError(400, pwErr);
+      const role: Role = ROLES.includes(b.login.role) ? b.login.role : 'employee';
+      if (role === 'admin' && c.role !== 'admin') throw new HttpError(403, 'Yalnızca yönetici admin atayabilir');
+      if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) {
+        throw new HttpError(409, 'Bu e-posta ile bir hesap zaten var');
+      }
+      const salt = generateSalt();
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO users (id, tenant_id, employee_id, email, password_hash, salt, role) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).bind(crypto.randomUUID(), c.tid, id, email, await hashPassword(b.login.password, salt), salt, role)
+      );
+    }
+    await env.DB.batch(stmts);
+    await audit(env, c, 'create', 'employee', id, { ...b, login: b.login ? { role: b.login.role } : undefined });
+    return json({ id }, 201);
+  }
+
+  if ((p = match('/employees/:id', path)) && request.method === 'GET') {
+    if (!(await canSeeEmployee(c, env, p.id))) throw new HttpError(403, 'Bu çalışanı görme yetkiniz yok');
+    const row = await env.DB.prepare(
+      `SELECT e.*, d.name AS department_name, w.name AS workplace_name,
+              m.first_name || ' ' || m.last_name AS manager_name, u.role, u.email AS login_email
+       FROM employees e
+       LEFT JOIN departments d ON d.id = e.department_id
+       LEFT JOIN workplaces w ON w.id = e.workplace_id
+       LEFT JOIN employees m ON m.id = e.manager_id
+       LEFT JOIN users u ON u.employee_id = e.id
+       WHERE e.id = ? AND e.tenant_id = ?`
+    )
+      .bind(p.id, c.tid)
+      .first();
+    if (!row) throw new HttpError(404, 'Çalışan bulunamadı');
+    return json(row);
+  }
+
+  if ((p = match('/employees/:id', path)) && request.method === 'PUT') {
+    requireRole(c, 'admin', 'hr');
+    const b = await readJson<Record<string, any>>(request);
+    await assertRefs(env, c.tid, b);
+    if (b.manager_id === p.id) throw new HttpError(400, 'Çalışan kendi yöneticisi olamaz');
+    const cols = FIELDS.filter((f) => b[f] !== undefined);
+    const stmts = [];
+    if (cols.length) {
+      stmts.push(
+        env.DB.prepare(
+          `UPDATE employees SET ${cols.map((f) => `${f} = ?`).join(', ')}, updated_at = unixepoch()
+           WHERE id = ? AND tenant_id = ?`
+        ).bind(...cols.map((f) => b[f]), p.id, c.tid)
+      );
+    }
+    if (b.role !== undefined) {
+      if (!ROLES.includes(b.role)) throw new HttpError(400, 'Geçersiz rol');
+      if ((b.role === 'admin' || p.id === c.eid) && c.role !== 'admin') throw new HttpError(403, 'Rol değişikliği için yönetici yetkisi gerekli');
+      stmts.push(env.DB.prepare('UPDATE users SET role = ? WHERE employee_id = ? AND tenant_id = ?').bind(b.role, p.id, c.tid));
+    }
+    if (!stmts.length) throw new HttpError(400, 'Güncellenecek alan yok');
+    await env.DB.batch(stmts);
+    await audit(env, c, 'update', 'employee', p.id, b);
+    return json({ ok: true });
+  }
+
+  // İşten çıkış: çalışan pasife alınır, girişi kapanır, cihazları iptal edilir.
+  if ((p = match('/employees/:id/terminate', path)) && request.method === 'POST') {
+    requireRole(c, 'admin', 'hr');
+    if (p.id === c.eid) throw new HttpError(400, 'Kendi hesabınızı pasife alamazsınız');
+    const b = await readJson<Record<string, string>>(request);
+    requireFields(b, ['date']);
+    if (!isDate(b.date)) throw new HttpError(400, 'date YYYY-AA-GG olmalı');
+    const res = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE employees SET status = 'passive', termination_date = ?, termination_reason = ?, updated_at = unixepoch()
+         WHERE id = ? AND tenant_id = ?`
+      ).bind(b.date, b.reason ?? null, p.id, c.tid),
+      env.DB.prepare(`UPDATE users SET active = 0 WHERE employee_id = ? AND tenant_id = ?`).bind(p.id, c.tid),
+      env.DB.prepare(`UPDATE devices SET status = 'revoked' WHERE employee_id = ? AND tenant_id = ?`).bind(p.id, c.tid),
+    ]);
+    if (!res[0].meta.changes) throw new HttpError(404, 'Çalışan bulunamadı');
+    await audit(env, c, 'terminate', 'employee', p.id, b);
+    return json({ ok: true });
+  }
+
+  throw new HttpError(404, 'Bulunamadı');
+}

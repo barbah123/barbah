@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateCheck, pickWorkplace, type WorkplaceRule, type CheckContext } from '../src/lib/verify.ts';
+import { ipInCidr } from '../src/lib/ip.ts';
+import { normalizeMac } from '../src/lib/geo.ts';
+import { dayRange, localDate, summarizeDay } from '../src/lib/time.ts';
+
+const office: WorkplaceRule = {
+  id: 'wp1',
+  lat: 41.0082,
+  lng: 28.9784,
+  radius_m: 150,
+  allowed_ips: ['85.105.1.20', '2a02:e0:1::/48'],
+  wifi_bssids: ['AA-BB-CC-DD-EE-FF'],
+  require_device_binding: true,
+};
+
+const base: CheckContext = {
+  ip: '1.1.1.1',
+  bssid: null,
+  lat: null,
+  lng: null,
+  accuracy_m: null,
+  is_mocked: false,
+  device_status: 'approved',
+};
+
+test('ip eşleşmesi tek başına yeterli', () => {
+  const d = evaluateCheck(office, { ...base, ip: '85.105.1.20' });
+  assert.equal(d.status, 'accepted');
+  assert.equal(d.signals.ip_match, true);
+});
+
+test('IPv6 prefix eşleşir', () => {
+  assert.equal(evaluateCheck(office, { ...base, ip: '2a02:e0:1:5::9' }).status, 'accepted');
+});
+
+test('bssid farklı yazımlarla eşleşir', () => {
+  const d = evaluateCheck(office, { ...base, bssid: 'aa:bb:cc:dd:ee:ff' });
+  assert.equal(d.signals.bssid_match, true);
+  assert.equal(d.status, 'accepted');
+});
+
+test('iOS gizli bssid (02:00:..) yok sayılır', () => {
+  assert.equal(normalizeMac('02:00:00:00:00:00'), null);
+});
+
+test('gps yarıçap içinde kabul, dışında flagged', () => {
+  assert.equal(evaluateCheck(office, { ...base, lat: 41.0085, lng: 28.9786, accuracy_m: 20 }).status, 'accepted');
+  const far = evaluateCheck(office, { ...base, lat: 41.02, lng: 28.99, accuracy_m: 20 });
+  assert.equal(far.status, 'flagged');
+  assert.deepEqual(far.reasons, ['konum_dogrulanamadi']);
+});
+
+test('kötü gps doğruluğu kanıt sayılmaz', () => {
+  assert.equal(evaluateCheck(office, { ...base, lat: 41.0082, lng: 28.9784, accuracy_m: 900 }).status, 'flagged');
+});
+
+test('onaysız cihaz ve sahte konum flagged', () => {
+  const d = evaluateCheck(office, { ...base, ip: '85.105.1.20', device_status: 'pending', is_mocked: true });
+  assert.equal(d.status, 'flagged');
+  assert.deepEqual(d.reasons, ['cihaz_onaysiz', 'sahte_konum']);
+});
+
+test('işyeri yoksa flagged', () => {
+  assert.equal(pickWorkplace([], base).decision.reasons[0], 'calisma_yeri_tanimsiz');
+});
+
+test('cidr', () => {
+  assert.ok(ipInCidr('10.1.2.3', '10.0.0.0/8'));
+  assert.ok(!ipInCidr('11.1.2.3', '10.0.0.0/8'));
+  assert.ok(ipInCidr('::ffff:10.1.2.3', '10.0.0.0/8'));
+});
+
+test('istanbul gün aralığı ve özet', () => {
+  const [s, e] = dayRange('2026-12-03', 'Europe/Istanbul');
+  assert.equal(e - s, 86400);
+  assert.equal(localDate(s, 'Europe/Istanbul'), '2026-12-03');
+  assert.equal(localDate(s - 1, 'Europe/Istanbul'), '2026-12-02');
+  const sum = summarizeDay(
+    [
+      { type: 'in', ts: s + 9 * 3600 },
+      { type: 'out', ts: s + 12 * 3600 },
+      { type: 'in', ts: s + 13 * 3600 },
+      { type: 'out', ts: s + 18 * 3600 },
+    ],
+    e,
+    e + 100
+  );
+  assert.equal(sum.worked_seconds, 8 * 3600);
+  assert.equal(sum.missing_out, false);
+  const open = summarizeDay([{ type: 'in', ts: s + 9 * 3600 }], e, e + 10);
+  assert.equal(open.missing_out, true);
+});

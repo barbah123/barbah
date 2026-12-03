@@ -1,0 +1,110 @@
+// Giriş-çıkış doğrulama kararı (saf fonksiyon — test edilebilir).
+//
+// Bir kayıt şu sinyallerden EN AZ BİRİ ile "işyerinde" sayılır:
+//   - ip:    isteğin geldiği genel IP, işyerinin IP/CIDR listesinde (sunucu tarafından görülür, sahtelenmesi zor)
+//   - bssid: telefonun bağlı olduğu Wi-Fi erişim noktasının MAC'i işyeri listesinde (istemci bildirir)
+//   - gps:   konum, işyeri yarıçapı içinde
+// Ek koşullar: cihaz onaylı olmalı (işyeri istiyorsa) ve sahte konum algılanmamalı.
+// Koşullar sağlanmazsa kayıt REDDEDİLMEZ, "flagged" olarak yöneticinin onayına düşer.
+
+import { distanceMeters, normalizeMac } from './geo.ts';
+import { ipAllowed } from './ip.ts';
+
+export interface WorkplaceRule {
+  id: string;
+  lat: number | null;
+  lng: number | null;
+  radius_m: number;
+  allowed_ips: string[];
+  wifi_bssids: string[];
+  require_device_binding: boolean;
+}
+
+export type DeviceStatus = 'approved' | 'pending' | 'revoked' | 'none';
+
+export interface CheckContext {
+  ip: string | null;
+  bssid: string | null;
+  lat: number | null;
+  lng: number | null;
+  accuracy_m: number | null;
+  is_mocked: boolean;
+  device_status: DeviceStatus;
+}
+
+export interface Signals {
+  ip_match: boolean;
+  bssid_match: boolean;
+  gps: { distance_m: number; accuracy_m: number | null; within: boolean } | null;
+  device: DeviceStatus;
+  mocked: boolean;
+}
+
+export type Reason =
+  | 'calisma_yeri_tanimsiz'
+  | 'konum_dogrulanamadi'
+  | 'cihaz_onaysiz'
+  | 'sahte_konum';
+
+export interface Decision {
+  status: 'accepted' | 'flagged';
+  reasons: Reason[];
+  signals: Signals;
+}
+
+// GPS doğruluğu bundan kötüyse (metre) konum tek başına kanıt sayılmaz.
+export const MAX_USABLE_ACCURACY_M = 200;
+// Yarıçapa eklenecek en fazla tolerans (doğruluk payı).
+export const MAX_ACCURACY_SLACK_M = 50;
+
+export function evaluateCheck(wp: WorkplaceRule | null, ctx: CheckContext): Decision {
+  const signals: Signals = {
+    ip_match: false,
+    bssid_match: false,
+    gps: null,
+    device: ctx.device_status,
+    mocked: ctx.is_mocked,
+  };
+  const reasons: Reason[] = [];
+
+  if (!wp) {
+    return { status: 'flagged', reasons: ['calisma_yeri_tanimsiz'], signals };
+  }
+
+  signals.ip_match = ipAllowed(ctx.ip, wp.allowed_ips);
+
+  const bssid = normalizeMac(ctx.bssid);
+  signals.bssid_match = !!bssid && wp.wifi_bssids.map(normalizeMac).includes(bssid);
+
+  if (ctx.lat != null && ctx.lng != null && wp.lat != null && wp.lng != null) {
+    const d = distanceMeters(ctx.lat, ctx.lng, wp.lat, wp.lng);
+    const acc = ctx.accuracy_m;
+    const usable = acc == null || acc <= MAX_USABLE_ACCURACY_M;
+    const slack = Math.min(acc ?? 0, MAX_ACCURACY_SLACK_M);
+    signals.gps = { distance_m: Math.round(d), accuracy_m: acc, within: usable && d <= wp.radius_m + slack };
+  }
+
+  if (!(signals.ip_match || signals.bssid_match || signals.gps?.within)) reasons.push('konum_dogrulanamadi');
+  if (wp.require_device_binding && ctx.device_status !== 'approved') reasons.push('cihaz_onaysiz');
+  if (ctx.is_mocked) reasons.push('sahte_konum');
+
+  return { status: reasons.length ? 'flagged' : 'accepted', reasons, signals };
+}
+
+// Birden fazla işyeri varsa: çalışanın atanmış yeri yoksa en iyi eşleşeni seç.
+export function pickWorkplace(wps: WorkplaceRule[], ctx: CheckContext): { wp: WorkplaceRule | null; decision: Decision } {
+  if (!wps.length) return { wp: null, decision: evaluateCheck(null, ctx) };
+  let best = { wp: wps[0], decision: evaluateCheck(wps[0], ctx) };
+  for (const wp of wps.slice(1)) {
+    const d = evaluateCheck(wp, ctx);
+    if (d.reasons.length < best.decision.reasons.length) best = { wp, decision: d };
+  }
+  return best;
+}
+
+export const REASON_LABELS: Record<Reason, string> = {
+  calisma_yeri_tanimsiz: 'Tanımlı çalışma yeri yok',
+  konum_dogrulanamadi: 'Şirket ağı / konumu doğrulanamadı',
+  cihaz_onaysiz: 'Cihaz onaylı değil',
+  sahte_konum: 'Sahte konum algılandı',
+};

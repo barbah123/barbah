@@ -29,8 +29,8 @@ export default function EmployeeProfile() {
         <Face name={e.name} size={76} />
         <div style={{ flex: '1 1 260px' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>{e.name}</h1>
-          <div className="subtitle">{e.title} · {e.department} Ekibi · {e.office}</div>
-          <div className="muted small" style={{ marginTop: 2 }}>Sicil {e.sicil} · Yöneticisi: {e.manager}</div>
+          <div className="subtitle">{[e.title, e.department !== '—' && `${e.department} Ekibi`, e.office !== '—' && e.office].filter((x) => x && x !== '—').join(' · ')}</div>
+          <div className="muted small" style={{ marginTop: 2 }}>{[e.sicil !== '—' && `Sicil ${e.sicil}`, `Yöneticisi: ${e.manager}`].filter(Boolean).join(' · ')}</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button>Mesaj</Button><Button>Düzenle</Button><Button primary>İşlem ▾</Button>

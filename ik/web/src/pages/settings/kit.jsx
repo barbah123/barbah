@@ -16,20 +16,25 @@ export function SaveBar({ d, sectionKey, what, validate }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 2500); return () => clearTimeout(t); }, [msg]);
+  const [busy, setBusy] = useState(false);
   if (!d.dirty) return msg ? <div className="toast" role="status">{msg}</div> : null;
-  const save = () => {
+  const save = async () => {
     const problem = validate?.(d.draft);
     if (problem) return setErr(problem);
-    setErr('');
-    saveSection(sectionKey, d.draft, what);
-    setMsg('Kaydedildi');
+    setErr(''); setBusy(true);
+    try {
+      await saveSection(sectionKey, d.draft, what);
+      setMsg('Kaydedildi');
+    } catch (x) {
+      setErr(x.message);
+    } finally { setBusy(false); }
   };
   return (
     <div className="savebar" role="region" aria-label="Kaydedilmemiş değişiklikler">
       <span>{err ? <b style={{ color: '#ffd5cf' }}>{err}</b> : 'Kaydedilmemiş değişiklikleriniz var'}</span>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn" onClick={() => { d.reset(); setErr(''); }}>Vazgeç</button>
-        <button type="button" className="btn btn--accent" onClick={save}>Kaydet</button>
+        <button type="button" className="btn btn--accent" onClick={save} disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
       </div>
     </div>
   );

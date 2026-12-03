@@ -1,17 +1,20 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import logo from '../assets/arita-logo.jpg';
+import { LIVE, logout, useAuth } from '../data/api';
+import { roleLabels } from '../data/mock';
 
 const links = [
   { to: '/', label: 'Ana Sayfa', end: true },
   { to: '/calisanlar', label: 'Çalışanlar' },
   { to: '/izinler', label: 'İzinler' },
-  { to: '/bordro', label: 'Bordro' },
-  { to: '/organizasyon', label: 'Organizasyon' },
-  { to: '/raporlar', label: 'Raporlar' },
+  { to: '/bordro', label: 'Bordro', preview: true },
+  { to: '/organizasyon', label: 'Organizasyon', preview: true },
+  { to: '/raporlar', label: 'Raporlar', preview: true },
   { to: '/ayarlar', label: 'Ayarlar' },
 ];
 
 export default function Layout() {
+  const { me } = useAuth();
   return (
     <div className="layout">
       <nav className="sidebar" aria-label="Ana menü">
@@ -21,7 +24,7 @@ export default function Layout() {
             <span>Rita</span>
           </div>
         </div>
-        {links.map((l) => (
+        {links.filter((l) => !(LIVE && l.preview)).map((l) => (
           <NavLink
             key={l.to}
             to={l.to}
@@ -31,6 +34,13 @@ export default function Layout() {
             {l.label}
           </NavLink>
         ))}
+        {LIVE && me && (
+          <div className="sidebar__user">
+            <b>{me.first_name} {me.last_name}</b>
+            <span>{roleLabels[me.role]} · {me.company_name}</span>
+            <button type="button" onClick={logout}>Çıkış yap</button>
+          </div>
+        )}
       </nav>
       <main className="main">
         <Outlet />

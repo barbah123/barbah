@@ -62,8 +62,8 @@ export function Company() {
 export function Subscription() {
   const { subscription: sub } = useSettings();
   const used = useEmployees().length;
-  const plan = PLANS.find((p) => p.id === sub.plan);
-  const daysLeft = Math.ceil((sub.trial_ends_at - Date.now()) / 86400000);
+  const plan = PLANS.find((p) => p.id === sub.plan) ?? { name: sub.plan || '—' };
+  const daysLeft = sub.trial_ends_at ? Math.ceil((sub.trial_ends_at - Date.now()) / 86400000) : 0;
   return (
     <>
       <SectionHead title="Abonelik">Rita, şirketlere aktif çalışan sayısına göre aylık faturalanır.</SectionHead>
@@ -75,7 +75,7 @@ export function Subscription() {
             {sub.plan === 'trial' && <Tag tone={daysLeft <= 7 ? 'warn' : 'ok'}>Denemenin bitmesine {daysLeft} gün</Tag>}
           </div>
           <div className="sub-seats">
-            <div className="small"><b>{used}</b> / {sub.seat_limit} çalışan</div>
+            <div className="small"><b>{used}</b> / {sub.seat_limit >= 100000 ? 'sınırsız' : sub.seat_limit} çalışan</div>
             <div className="bar"><span style={{ width: `${Math.min(100, (used / sub.seat_limit) * 100)}%` }} /></div>
           </div>
         </div>
@@ -463,7 +463,7 @@ export function Kvkk() {
       <SectionHead title="KVKK aydınlatma metni">Çalışanlar uygulamayı ilk açtığında bu metni onaylar; onaylamadan giriş-çıkış yapılamaz.</SectionHead>
       <Card>
         <div className="kv-head">
-          <span>Sürüm <b>{d.saved.version}</b> · {new Date(d.saved.updated_at).toLocaleDateString('tr-TR')} tarihinde güncellendi</span>
+          <span>Sürüm <b>{d.saved.version}</b>{d.saved.updated_at ? ` · ${new Date(d.saved.updated_at).toLocaleDateString('tr-TR')} tarihinde güncellendi` : ''}</span>
           <span className="muted small">{d.draft.text.length} karakter</span>
         </div>
         <textarea className="input" rows={12} value={d.draft.text} onChange={(ev) => d.set('text', ev.target.value)} aria-label="Aydınlatma metni" />

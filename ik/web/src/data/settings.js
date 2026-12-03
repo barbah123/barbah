@@ -1,6 +1,9 @@
-// Ayarlar için bellekteki örnek veri. Alan adları sunucudaki /tenant uçlarıyla aynı tutuldu
-// (work_start, morning_reminder_time…); API bağlanınca yalnızca bu modül değişecek.
+// Ayarlar deposu. Canlıda (LIVE) /tenant, /workplaces, /tenant/holidays, /tenant/kvkk ve /tenant/audit
+// uçlarından yüklenir ve oraya kaydedilir; önizlemede bellekteki örnek veriyle çalışır.
+// Henüz sunucuda karşılığı olmayan alanlar (mola, günlük özet, profil alanları, özel alanlar) tarayıcıda tutulur.
 import { useSyncExternalStore } from 'react';
+import { LIVE, request } from './api';
+import { findEmployee } from './store';
 
 const ts = (daysAgo, h = 10, m = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.getTime(); };
 
@@ -69,11 +72,152 @@ const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); }
 export const useSettings = () => useSyncExternalStore(subscribe, () => state);
 export const useAudit = () => useSyncExternalStore(subscribe, () => audit);
 
-export function saveSection(key, value, what) {
+export async function saveSection(key, value, what) {
+  if (LIVE) {
+    await saveLive(key, value, state[key]);
+    state = { ...state, [key]: value };
+    await Promise.all([loadSettings(), loadAudit()]);
+    return;
+  }
   state = { ...state, [key]: value };
   audit = [{ id: 'a' + Date.now(), at: Date.now(), user: 'Barbah Yönetici', action: what, target: 'Ayarlar', kind: 'settings' }, ...audit];
   emit();
 }
+
+// ---------------------------------------------------------------- Canlı (sunucu)
+// Yalnızca tarayıcıda tutulan alanlar (sunucuda henüz yok)
+const LOCAL_KEY = 'rita.localSettings';
+const LOCAL = ['profileFields', 'customFields'];
+const LOCAL_FIELDS = { work: ['break_min', 'deduct_break', 'half_day_end'], notifications: ['manager_flagged', 'manager_devices', 'daily_summary', 'daily_summary_time'], attendance: ['min_signals'] };
+function readLocal() { try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}'); } catch { return {}; } }
+function writeLocal(key, value) {
+  const all = readLocal();
+  if (LOCAL.includes(key)) all[key] = value;
+  else if (LOCAL_FIELDS[key]) all[key] = Object.fromEntries(LOCAL_FIELDS[key].map((f) => [f, value[f]]));
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(all)); } catch { /* gizli sekme */ }
+}
+const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+
+let tenantRaw = null;
+export async function loadSettings() {
+  const years = HOLIDAY_YEARS;
+  const [t, wps, kv, ...hol] = await Promise.all([
+    request('/tenant'),
+    request('/workplaces'),
+    request('/tenant/kvkk'),
+    ...years.map((y) => request(`/tenant/holidays?year=${y}`)),
+  ]);
+  tenantRaw = t;
+  const local = readLocal();
+  state = {
+    ...state,
+    company: { name: t.name, legal_name: t.legal_name ?? '', tax_office: t.tax_office ?? '', tax_no: t.tax_no ?? '', phone: t.phone ?? '',
+      website: t.website ?? '', address: t.address ?? '', timezone: t.timezone, country: t.country },
+    work: { ...state.work, ...local.work, workdays: t.workdays, work_start: t.work_start, work_end: t.work_end, late_tolerance_min: t.late_tolerance_min },
+    attendance: { ...state.attendance, ...local.attendance,
+      workplaces: wps.map((w) => ({ id: w.id, name: w.name, address: w.address ?? '', radius_m: w.radius_m, lat: w.lat, lng: w.lng,
+        allowed_ips: w.allowed_ips, wifi_bssids: w.wifi_bssids, require_device_binding: w.require_device_binding })),
+      device_binding: wps.length ? wps.every((w) => w.require_device_binding) : true,
+      unverified: t.unverified_policy },
+    notifications: { ...state.notifications, ...local.notifications,
+      morning_enabled: t.morning_reminder_enabled, morning_time: t.morning_reminder_time,
+      evening_enabled: t.evening_reminder_enabled, evening_time: t.evening_reminder_time,
+      visa_expiry: t.visa_expiry_enabled, visa_expiry_days: t.visa_expiry_days },
+    roles: t.permissions,
+    holidays: hol.flat().filter((h) => h.custom).map((h) => pick(h, ['id', 'date', 'name', 'half_day'])),
+    kvkk: { version: kv.version, text: kv.text, updated_at: null },
+    subscription: { plan: t.plan, status: t.subscription_status, seat_limit: t.seat_limit,
+      trial_ends_at: t.trial_ends_at ? t.trial_ends_at * 1000 : null, current_period_end: t.current_period_end ? t.current_period_end * 1000 : null },
+    profileFields: local.profileFields ?? state.profileFields,
+    customFields: local.customFields ?? state.customFields,
+  };
+  emit();
+}
+
+const tenantPut = (body) => request('/tenant', { method: 'PUT', body });
+async function saveLive(key, v, old) {
+  writeLocal(key, v);
+  switch (key) {
+    case 'company':
+      return tenantPut(pick(v, ['name', 'legal_name', 'tax_office', 'tax_no', 'phone', 'website', 'address', 'timezone']));
+    case 'work':
+      return tenantPut(pick(v, ['workdays', 'work_start', 'work_end', 'late_tolerance_min']));
+    case 'notifications':
+      return tenantPut({
+        morning_reminder_enabled: v.morning_enabled, morning_reminder_time: v.morning_time,
+        evening_reminder_enabled: v.evening_enabled, evening_reminder_time: v.evening_time,
+        visa_expiry_enabled: v.visa_expiry, visa_expiry_days: v.visa_expiry_days,
+      });
+    case 'roles':
+      return tenantPut({ permissions: v });
+    case 'kvkk':
+      return request('/tenant/kvkk', { method: 'PUT', body: { text: v.text } });
+    case 'holidays': {
+      const ids = new Set(v.map((h) => h.id));
+      const known = new Set(old.map((h) => h.id));
+      for (const h of old) if (!ids.has(h.id)) await request(`/tenant/holidays/${h.id}`, { method: 'DELETE' });
+      for (const h of v) if (!known.has(h.id)) await request('/tenant/holidays', { method: 'POST', body: pick(h, ['date', 'name', 'half_day']) });
+      return;
+    }
+    case 'attendance': {
+      if (v.unverified !== old.unverified) await tenantPut({ unverified_policy: v.unverified });
+      const before = new Map(old.workplaces.map((w) => [w.id, w]));
+      const now = new Set(v.workplaces.map((w) => w.id));
+      for (const w of v.workplaces) {
+        const body = { ...pick(w, ['name', 'address', 'radius_m', 'lat', 'lng', 'allowed_ips', 'wifi_bssids']), require_device_binding: v.device_binding };
+        const prev = before.get(w.id);
+        if (!prev) await request('/workplaces', { method: 'POST', body });
+        else if (JSON.stringify({ ...prev, require_device_binding: old.device_binding }) !== JSON.stringify({ ...w, require_device_binding: v.device_binding })) {
+          await request(`/workplaces/${w.id}`, { method: 'PUT', body });
+        }
+      }
+      for (const w of old.workplaces) if (!now.has(w.id)) await request(`/workplaces/${w.id}`, { method: 'DELETE' });
+      return;
+    }
+    default:
+      return; // profileFields, customFields: yalnızca tarayıcıda
+  }
+}
+
+// Denetim kaydı: sunucudaki işlem kodlarını okunur metne çevir
+const ACTIONS = {
+  'create:employee': ['Çalışan ekledi', 'employee'], 'update:employee': ['Çalışan bilgisini güncelledi', 'employee'],
+  'terminate:employee': ['İşten çıkış yaptı', 'employee'], 'invite:employee': ['Aktivasyon kodu üretti', 'employee'],
+  'review_approve:attendance': ['Giriş-çıkış kaydını onayladı', 'attendance'], 'review_reject:attendance': ['Giriş-çıkış kaydını reddetti', 'attendance'],
+  'manual_punch:attendance': ['Manuel kayıt ekledi', 'attendance'],
+  'create:department': ['Birim ekledi', 'settings'], 'update:department': ['Birimi güncelledi', 'settings'], 'delete:department': ['Birimi sildi', 'settings'],
+  'delete_account:user': ['Hesabını sildi', 'employee'],
+  'create:holiday': ['Şirket tatili ekledi', 'settings'], 'delete:holiday': ['Şirket tatilini kaldırdı', 'settings'],
+  'approve:device': ['Cihaz onayladı', 'device'], 'revoke:device': ['Cihaz iptal etti', 'device'],
+  'document.upload:employee_document': ['Vize belgesi yükledi', 'document'], 'document.delete:employee_document': ['Vize belgesi sildi', 'document'],
+  'document.download:employee_document': ['Vize belgesini açtı', 'document'],
+  'update:tenant': ['Şirket ayarlarını değiştirdi', 'settings'], 'update_kvkk:tenant': ['KVKK metnini güncelledi', 'settings'],
+  'create:workplace': ['İşyeri ekledi', 'settings'], 'update:workplace': ['İşyerini güncelledi', 'settings'], 'delete:workplace': ['İşyerini sildi', 'settings'],
+};
+const FIELD_LABELS = {
+  name: 'şirket adı', legal_name: 'ticari unvan', tax_office: 'vergi dairesi', tax_no: 'vergi no', workdays: 'çalışma günleri',
+  work_start: 'mesai başlangıcı', work_end: 'mesai bitişi', late_tolerance_min: 'geç kalma toleransı', permissions: 'rol yetkileri',
+  morning_reminder_time: 'sabah hatırlatması', evening_reminder_time: 'akşam hatırlatması', unverified_policy: 'doğrulama politikası',
+  visa_expiry_days: 'vize uyarısı', role: 'rol', title: 'unvan', manager_id: 'yönetici', department_id: 'birim',
+};
+function auditRow(a) {
+  const [action, kind] = ACTIONS[`${a.action}:${a.entity}`] ?? [a.action, 'settings'];
+  const d = a.data || {};
+  const who = findEmployee(a.entity === 'employee' ? a.entity_id : d.employee_id)?.name;
+  const target = who && d.title ? `${who} · ${d.title}`
+    : who ? who
+    : d.title ? String(d.title)
+    : d.first_name ? `${d.first_name} ${d.last_name ?? ''}`.trim()
+    : d.name && a.entity === 'holiday' ? `${d.name} (${d.date})`
+    : d.name && a.entity === 'workplace' ? d.name
+    : Object.keys(d).map((k) => FIELD_LABELS[k]).filter(Boolean).join(', ') || '';
+  return { id: a.id, at: a.created_at * 1000, user: a.user_name || 'Sistem', action, target, kind };
+}
+export async function loadAudit() {
+  audit = (await request('/tenant/audit')).map(auditRow);
+  emit();
+}
+if (LIVE) audit = [];
 
 export const PLANS = [
   { id: 'trial', name: 'Deneme', seats: 25, note: '30 gün, tüm özellikler' },

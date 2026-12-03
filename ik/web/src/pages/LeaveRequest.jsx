@@ -1,3 +1,4 @@
+import { LIVE } from '../data/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, Button } from '../components/ui';
@@ -20,6 +21,7 @@ export default function LeaveRequest() {
     <>
       <div className="breadcrumb"><Link to="/izinler">İzinler</Link> › Yeni Talep</div>
       <h1 className="page-title">İzin Talebi Oluştur</h1>
+      {LIVE && <div className="lock-note"><div><b>İzin modülü yakında.</b> Bu sayfa şimdilik örnek gösterimdir; talepler kaydedilmez.</div></div>}
 
       <section className="row-wrap">
         <div className="col" style={{ flex: '2 1 460px' }}>

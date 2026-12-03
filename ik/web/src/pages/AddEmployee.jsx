@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card } from '../components/ui';
-import { departments, roleLabels } from '../data/mock';
-import { addEmployee, useEmployees } from '../data/store';
+import { roleLabels } from '../data/mock';
+import { LIVE } from '../data/api';
+import { addEmployee, departmentNames, useEmployees } from '../data/store';
 
 const today = () => {
   const d = new Date();
@@ -17,6 +18,7 @@ export default function AddEmployee() {
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
   const set = (k) => (ev) => setF((x) => ({ ...x, [k]: ev.target.value }));
 
   const submit = (ev) => {
@@ -25,7 +27,8 @@ export default function AddEmployee() {
     if (f.email && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErr('E-posta adresi geçersiz görünüyor.');
     if (f.email && all.some((e) => e.email.toLowerCase() === f.email.trim().toLowerCase())) return setErr('Bu e-posta başka bir çalışanda kayıtlı.');
     setErr('');
-    setDone(addEmployee(f));
+    setBusy(true);
+    addEmployee(f).then(setDone, (x) => setErr(x.message)).finally(() => setBusy(false));
   };
 
   const copy = async () => {
@@ -69,7 +72,7 @@ export default function AddEmployee() {
           <Field id="ti" label="Unvan"><input id="ti" className="input" value={f.title} onChange={set('title')} /></Field>
           <Field id="dp" label="Birim">
             <select id="dp" className="input" value={f.department} onChange={set('department')}>
-              <option value="">Seçin</option>{departments.map((d) => <option key={d}>{d}</option>)}
+              <option value="">Seçin</option>{departmentNames().map((d) => <option key={d}>{d}</option>)}
             </select>
           </Field>
           <Field id="mg" label="Yöneticisi">
@@ -77,11 +80,11 @@ export default function AddEmployee() {
               <option value="">Seçin</option>{all.filter((e) => e.status === 'active').map((e) => <option key={e.id}>{e.name}</option>)}
             </select>
           </Field>
-          <Field id="of" label="Çalışma yeri">
+          {!LIVE && <Field id="of" label="Çalışma yeri">
             <select id="of" className="input" value={f.office} onChange={set('office')}>
               <option>İstanbul Ofis</option><option>Ankara Şube</option><option>Uzaktan</option>
             </select>
-          </Field>
+          </Field>}
           <Field id="st" label="İşe giriş tarihi"><input id="st" type="date" className="input" value={f.start} onChange={set('start')} /></Field>
         </div>
         <div>
@@ -96,7 +99,7 @@ export default function AddEmployee() {
         {err && <div role="alert" style={{ color: 'var(--color-warn-text)', fontSize: 13 }}>{err}</div>}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <Link to="/calisanlar" className="btn btn--lg">Vazgeç</Link>
-          <Button primary lg type="submit">Kaydet ve davet kodu oluştur</Button>
+          <Button primary lg type="submit" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet ve davet kodu oluştur'}</Button>
         </div>
       </form>
     </>

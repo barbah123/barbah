@@ -1,13 +1,18 @@
 # Rita — Web yönetim paneli (React + Vite)
 
-Design canvas'taki 3 ekranın birebir kod karşılığı: Ana Ekran, Çalışan Profili, İzin Talebi.
+Yönetici ve İK için web paneli: ana sayfa (bugünkü giriş-çıkış, onaylar), çalışanlar (kart/liste/organizasyon,
+toplu ekleme, profil, vize belgeleri) ve 12 bölümlü Ayarlar. Rita sunucusuna (`ik/backend`) bağlanır.
 
 ## Çalıştırma
 
 ```bash
 npm install
-npm run dev
+VITE_API_URL=http://localhost:8787 npm run dev   # sunucuya bağlı (giriş ekranı açılır)
+VITE_PREVIEW=1 npm run dev                       # sunucusuz, örnek veriyle önizleme
 ```
+
+Çalışan rolündeki hesaplar panele giremez (mobil uygulamaya yönlendirilir). Görünen işlemler `/me` içindeki
+`permissions` listesine ve şirketin Roller ve yetkiler ayarına göre sunucuda da denetlenir.
 
 ## Yapı
 
@@ -20,7 +25,11 @@ src/
   pages/Dashboard.jsx    # Ana ekran (KPI, onay kuyruğu, bugün kim yok, yaklaşan tarihler)
   pages/EmployeeProfile.jsx  # Çalışan profili, 6 sekme
   pages/LeaveRequest.jsx # İzin talebi formu + gönderildi durumu
-  data/mock.js           # Örnek veri — API gelince servis katmanıyla değişecek
+  data/api.js            # Sunucu istemcisi, oturum (localStorage), LIVE / önizleme anahtarı
+  data/store.js          # Çalışanlar + vize belgeleri (canlıda sunucudan)
+  data/settings.js       # Ayarlar + denetim kaydı (canlıda /tenant, /workplaces, /tenant/holidays, /tenant/kvkk, /tenant/audit)
+  data/mock.js           # Önizleme için örnek veri
+  pages/Login.jsx, pages/LiveDashboard.jsx, pages/settings/*
 src/assets/arita-logo.jpg
 ```
 
@@ -28,5 +37,5 @@ src/assets/arita-logo.jpg
 
 - Stil için harici kütüphane yok; tüm tokenlar `tokens.css`'te. Tailwind/MUI'ye geçilecekse önce bu tokenlar taşınır.
 - Next.js'e taşımak için `pages/` dosyaları `app/` route'larına, `Layout.jsx` kök layout'a alınır; `NavLink` → `Link` + `usePathname`.
-- İş günü hesabı, bakiye ve onay akışı şu an sabit; backend'e bağlanacak noktalar `TODO` ile işaretli.
-- Menüdeki Bordro / Organizasyon / Raporlar / Ayarlar henüz sayfasız; `App.jsx`'te route eklenince açılır.
+- İzin talebi, bakiye, bordro, zimmet ve notlar henüz örnek gösterimdir (izin modülü Faz 2).
+- Bordro / Organizasyon / Raporlar menüleri canlıda gizlidir; önizlemede ana sayfaya döner.

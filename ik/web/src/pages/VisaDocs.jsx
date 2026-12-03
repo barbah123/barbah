@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button, Card, Tag } from '../components/ui';
-import { addDoc, formatDate, removeDoc, useDocs } from '../data/store';
+import { addDoc, formatDate, removeDoc, useDocs, useDocsLoader } from '../data/store';
 
 const OK_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/heif'];
 const MAX = 10 * 1024 * 1024;
@@ -18,7 +18,9 @@ function validity(iso) {
 }
 
 export default function VisaDocs({ employee: e }) {
+  useDocsLoader(e.id);
   const docs = useDocs(e.id);
+  const [busy, setBusy] = useState(false);
   const first = e.name.split(' ')[0];
   const input = useRef(null);
   const [file, setFile] = useState(null);
@@ -36,11 +38,21 @@ export default function VisaDocs({ employee: e }) {
     setFile(f);
     setMeta((m) => ({ ...m, title: m.title || f.name.replace(/\.[^.]+$/, '') }));
   };
-  const save = (ev) => {
+  const save = async (ev) => {
     ev.preventDefault();
-    addDoc(e.id, file, meta);
-    setFile(null); setMeta({ title: '', country: '', validUntil: '' });
-    setNotice(`Yüklendi. ${first} adlı çalışanın telefonuna bildirim gönderildi.`);
+    setErr(''); setBusy(true);
+    try {
+      await addDoc(e.id, file, meta);
+      setFile(null); setMeta({ title: '', country: '', validUntil: '' });
+      setNotice(e.hasAccount === false
+        ? `Yüklendi. ${first} uygulamayı aktive edince görecek.`
+        : `Yüklendi. ${first} adlı çalışanın telefonuna bildirim gönderildi.`);
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const remove = async (id) => {
+    setErr('');
+    try { await removeDoc(id); } catch (x) { setErr(x.message); }
+    setConfirm(null);
   };
 
   return (
@@ -72,7 +84,7 @@ export default function VisaDocs({ employee: e }) {
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <Button onClick={() => setFile(null)}>Vazgeç</Button>
-            <Button primary type="submit">Yükle ve bildirim gönder</Button>
+            <Button primary type="submit" disabled={busy}>{busy ? 'Yükleniyor…' : 'Yükle ve bildirim gönder'}</Button>
           </div>
         </form>
       )}
@@ -94,7 +106,7 @@ export default function VisaDocs({ employee: e }) {
             {confirm === d.id ? (
               <div style={{ display: 'flex', gap: 6 }}>
                 <Button onClick={() => setConfirm(null)}>Vazgeç</Button>
-                <Button className="btn--danger" onClick={() => { removeDoc(d.id); setConfirm(null); }}>Kalıcı olarak sil</Button>
+                <Button className="btn--danger" onClick={() => remove(d.id)}>Kalıcı olarak sil</Button>
               </div>
             ) : <Button onClick={() => setConfirm(d.id)}>Sil</Button>}
           </div>

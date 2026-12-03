@@ -3,8 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Card, Button, Avatar, Tag, KpiCard, initials } from '../components/ui';
 import { dashboard, currentUser } from '../data/mock';
 import { useEmployees } from '../data/store';
+import { LIVE } from '../data/api';
+import LiveDashboard from './LiveDashboard';
 
 export default function Dashboard() {
+  return LIVE ? <LiveDashboard /> : <PreviewDashboard />;
+}
+
+function PreviewDashboard() {
   const [done, setDone] = useState({});
   const nav = useNavigate();
   const total = useEmployees().length;

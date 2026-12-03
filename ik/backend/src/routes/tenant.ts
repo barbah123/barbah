@@ -181,12 +181,15 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
     await env.DB.prepare(`INSERT INTO holidays (id, tenant_id, date, name, half_day) VALUES (?, ?, ?, ?, ?)`)
       .bind(id, c.tid, b.date, String(b.name).slice(0, 100), b.half_day ? 1 : 0)
       .run();
+    await audit(env, c, 'create', 'holiday', id, { date: b.date, name: b.name });
     return json({ id }, 201);
   }
   if ((p = match('/tenant/holidays/:id', path)) && request.method === 'DELETE') {
     requireRole(c, 'admin', 'hr');
     requirePerm(c, 'settings');
+    const h = await env.DB.prepare('SELECT date, name FROM holidays WHERE id = ? AND tenant_id = ?').bind(p.id, c.tid).first();
     await env.DB.prepare('DELETE FROM holidays WHERE id = ? AND tenant_id = ?').bind(p.id, c.tid).run();
+    if (h) await audit(env, c, 'delete', 'holiday', p.id, h);
     return json({ ok: true });
   }
 

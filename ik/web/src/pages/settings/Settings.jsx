@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { useSettings } from '../../data/settings';
+import { can, LIVE, useAuth } from '../../data/api';
 import { useEmployees } from '../../data/store';
 import * as S from './sections';
 
@@ -29,8 +30,11 @@ export const GROUPS = [
 ];
 const ALL = GROUPS.flatMap((g) => g.items);
 
+const LOCAL_ONLY = ['profil', 'ozel-alanlar'];
+
 export default function Settings() {
   const { section } = useParams();
+  const auth = useAuth();
   const [q, setQ] = useState('');
   const item = ALL.find((i) => i.id === section);
   const norm = (s) => s.toLocaleLowerCase('tr');
@@ -56,6 +60,9 @@ export default function Settings() {
         {q && !ALL.some(hits) && <div className="muted small" style={{ padding: 8 }}>“{q}” ile eşleşen ayar yok.</div>}
       </aside>
       <section className="set-body">
+        {LIVE && !can('settings') && <div className="lock-note"><div><b>Salt okunur.</b> Şirket ayarlarını değiştirme yetkiniz kapalı; yönetici Roller ve yetkiler'den açabilir.</div></div>}
+        {LIVE && section === 'roller' && auth.me?.role !== 'admin' && <div className="lock-note"><div>Yetkileri yalnızca <b>yönetici</b> rolündeki kullanıcı değiştirebilir.</div></div>}
+        {LIVE && LOCAL_ONLY.includes(section) && <div className="lock-note"><div>Bu ayar şimdilik <b>yalnızca bu tarayıcıda</b> saklanır; mobil uygulamaya yansıması yakında.</div></div>}
         {item ? <item.C /> : <Overview q={q} hits={hits} />}
       </section>
     </div>

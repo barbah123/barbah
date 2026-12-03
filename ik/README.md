@@ -20,7 +20,7 @@ hesap ve şirket silme, platform yönetim uçları, yasal sayfalar.
 ik/
 ├─ backend/   Cloudflare Workers + D1 (SQLite) — REST API, TypeScript
 ├─ mobile/    Expo (React Native) — tek kod tabanı, iOS + Android
-└─ web/       Vite + React — web yönetim paneli (tasarım; şimdilik örnek veriyle)
+└─ web/       Vite + React — web yönetim paneli (yönetici ve İK; sunucuya bağlı)
 ```
 
 ## Alınan kararlar
@@ -216,11 +216,17 @@ cd ik/mobile
 EXPO_PUBLIC_DEMO=1 npx expo start --web     # parola fark etmez: barbah@arita.com.tr / ayse@… / can@…
 ```
 
+Web paneli (yönetici / İK girişi, gerçek sunucu):
+
 ```bash
 cd ik/web
 npm install
-npm run dev            # http://localhost:5173
+VITE_API_URL=http://localhost:8787 npm run dev     # http://localhost:5173
 ```
+
+`VITE_API_URL` yayında `https://ik-api.barbah.workers.dev` olur. `VITE_PREVIEW=1 npm run build` sunucusuz örnek verili önizleme üretir.
+Panelde henüz yalnızca tarayıcıda saklanan ayarlar: mola, günlük ekip özeti, profil düzenleme izinleri, özel alanlar.
+İzinler, bordro, zimmet ve notlar sekmeleri örnek gösterimdir (izin modülü Faz 2).
 
 **Not:** Bildirimler ve iOS Wi-Fi BSSID okuma Expo Go'da çalışmaz; development build gerekir
 (`eas build --profile development`). Mağaza yayını için [docs/MAGAZA_YAYIN.md](docs/MAGAZA_YAYIN.md).
@@ -243,4 +249,4 @@ D1 veritabanını oluşturur, migration'ları uygular ve Worker'ı yayınlar (`i
 ## Yol haritası
 
 Ayrıntılı ve satış önceliğine göre sıralı liste: [docs/URUN.md](docs/URUN.md#8-yol-haritası).
-Sıradaki en önemli iki iş: **web yönetim paneli** ve **izin yönetimi (Faz 2)**.
+Sıradaki en önemli iş: **izin yönetimi (Faz 2)**; ardından web panelinin yayına alınması (Cloudflare Pages).

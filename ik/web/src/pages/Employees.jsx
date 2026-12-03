@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Face, Tag } from '../components/ui';
-import { departments, roleLabels } from '../data/mock';
-import { addEmployee, formatDate, matches, useEmployees } from '../data/store';
+import { roleLabels } from '../data/mock';
+import { addEmployee, departmentNames, formatDate, matches, useEmployees } from '../data/store';
 
 const VIEWS = [
   { id: 'grid', label: 'Kart görünümü', icon: <svg viewBox="0 0 20 20"><g fill="currentColor"><rect x="2" y="2" width="7" height="7" rx="1.5" /><rect x="11" y="2" width="7" height="7" rx="1.5" /><rect x="2" y="11" width="7" height="7" rx="1.5" /><rect x="11" y="11" width="7" height="7" rx="1.5" /></g></svg> },
@@ -36,7 +36,7 @@ export default function Employees() {
   const copyList = async () => {
     setMenu(false);
     const rows = [['Ad Soyad', 'E-posta', 'Unvan', 'Birim', 'Yöneticisi', 'İşe giriş', 'Durum'],
-      ...list.map((e) => [e.name, e.email, e.title, e.department, e.manager, formatDate(e.startISO), e.status === 'invited' ? 'Davet bekliyor' : 'Aktif'])];
+      ...list.map((e) => [e.name, e.email, e.title, e.department, e.manager, formatDate(e.startISO), e.status === 'invited' ? 'Davet bekliyor' : e.status === 'passive' ? 'Ayrıldı' : 'Aktif'])];
     try { await navigator.clipboard.writeText(rows.map((r) => r.join('\t')).join('\n')); setToast(`${list.length} çalışan kopyalandı. Excel'e yapıştırabilirsiniz.`); }
     catch { setToast('Tarayıcı panoya kopyalamaya izin vermedi.'); }
   };
@@ -69,11 +69,12 @@ export default function Employees() {
           <select className="input" aria-label="Durum" value={status} onChange={(ev) => setStatus(ev.target.value)}>
             <option value="active">Aktif çalışanlar ({count('active')})</option>
             <option value="invited">Davet bekleyenler ({count('invited')})</option>
+            {count('passive') > 0 && <option value="passive">Ayrılanlar ({count('passive')})</option>}
             <option value="">Tümü ({count('')})</option>
           </select>
           <select className="input" aria-label="Birim" value={dept} onChange={(ev) => setDept(ev.target.value)}>
             <option value="">Tüm birimler</option>
-            {departments.map((d) => <option key={d}>{d}</option>)}
+            {departmentNames().map((d) => <option key={d}>{d}</option>)}
           </select>
           <div className="seg" role="group" aria-label="Görünüm">
             {VIEWS.map((v) => (
@@ -123,7 +124,7 @@ export default function Employees() {
                   <td data-l="Yöneticisi">{e.manager}</td>
                   <td data-l="İşe giriş" className="nowrap">{formatDate(e.startISO)}</td>
                   <td data-l="Rol">{roleLabels[e.role] ?? '—'}</td>
-                  <td data-l="Durum">{e.status === 'invited' ? <Tag tone="warn">Davet bekliyor</Tag> : <Tag>Aktif</Tag>}</td>
+                  <td data-l="Durum">{e.status === 'invited' ? <Tag tone="warn">Davet bekliyor</Tag> : e.status === 'passive' ? <Tag tone="danger">Ayrıldı</Tag> : <Tag>Aktif</Tag>}</td>
                 </tr>
               ))}
             </tbody>
@@ -174,13 +175,22 @@ function BulkAdd({ onClose, onDone }) {
     .map(([name = '', email = '', title = '', department = '']) => {
       const parts = name.split(/\s+/);
       const lastName = parts.length > 1 ? parts.pop() : '';
-      return { firstName: parts.join(' '), lastName, email, title, department: departments.includes(department) ? department : '', ok: !!lastName };
+      return { firstName: parts.join(' '), lastName, email, title, department: departmentNames().includes(department) ? department : '', ok: !!lastName };
     });
   const good = rows.filter((r) => r.ok);
-  const save = () => {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async () => {
     const d = new Date(); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    good.forEach((r) => addEmployee({ ...r, phone: '', manager: '', office: 'İstanbul Ofis', start: iso, role: 'employee' }));
-    onDone(good.length);
+    setBusy(true); setErr('');
+    let n = 0;
+    try {
+      // Sırayla: koltuk sınırı ve aynı e-posta hataları satır satır görünsün
+      for (const r of good) { await addEmployee({ ...r, phone: '', manager: '', office: '', start: iso, role: 'employee' }); n++; }
+      onDone(n);
+    } catch (x) {
+      setErr(`${n} çalışan eklendi; ${good[n].firstName} ${good[n].lastName} eklenemedi: ${x.message}`);
+    } finally { setBusy(false); }
   };
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -197,9 +207,10 @@ function BulkAdd({ onClose, onDone }) {
             <div className="bulk-prev">{good.slice(0, 6).map((r, i) => <span key={i} className="chip">{r.firstName} {r.lastName}</span>)}{good.length > 6 && <span className="muted">+{good.length - 6}</span>}</div>
           </div>
         )}
+        {err && <div className="warn-text" role="alert">{err}</div>}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn--lg" onClick={onClose}>Vazgeç</button>
-          <button type="button" className="btn btn--primary btn--lg" disabled={!good.length} onClick={save}>{good.length || ''} Çalışanı Ekle</button>
+          <button type="button" className="btn btn--primary btn--lg" disabled={!good.length || busy} onClick={save}>{busy ? 'Ekleniyor…' : `${good.length || ''} Çalışanı Ekle`}</button>
         </div>
       </div>
     </div>

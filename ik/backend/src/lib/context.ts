@@ -23,6 +23,24 @@ export async function authenticate(request: Request, env: Env): Promise<Ctx> {
   } catch {
     throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
   }
+  // Rapor indirme bağlantısı için üretilen kısa ömürlü anahtar oturum yerine kullanılamaz
+  if ((claims as Claims & { scope?: string }).scope) throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
+  const { row, ctx } = await contextFor(env, claims);
+  const subscription_ok = ctx.subscription_ok;
+  const path = new URL(request.url).pathname;
+  if (!subscription_ok && request.method !== 'GET' && !ALWAYS_WRITABLE.includes(path) && !path.startsWith('/platform/')) {
+    throw new HttpError(
+      402,
+      row.role === 'admin' || row.role === 'hr'
+        ? 'Aboneliğiniz sona erdi. Devam etmek için paketinizi yenileyin.'
+        : 'Şirketinizin aboneliği sona erdi. Lütfen yöneticinize başvurun.'
+    );
+  }
+  return ctx;
+}
+
+/** Doğrulanmış anahtardan güncel bağlam: rol, yetkiler ve abonelik DB'den okunur; pasif hesap reddedilir. */
+export async function contextFor(env: Env, claims: Claims): Promise<{ row: any; ctx: Ctx }> {
   // Pasife alınan kullanıcı/çalışan anında erişimini kaybeder; rol de DB'den güncel okunur.
   const row = await env.DB.prepare(
     `SELECT u.role, u.active, u.email, e.status, t.status AS tenant_status, t.name AS tenant_name, t.permissions,
@@ -42,16 +60,8 @@ export async function authenticate(request: Request, env: Env): Promise<Ctx> {
     row.plan ? { plan: row.plan, status: row.sub_status, seat_limit: row.seat_limit, trial_ends_at: row.trial_ends_at, current_period_end: row.current_period_end } : null,
     Math.floor(Date.now() / 1000)
   );
-  const path = new URL(request.url).pathname;
-  if (!subscription_ok && request.method !== 'GET' && !ALWAYS_WRITABLE.includes(path) && !path.startsWith('/platform/')) {
-    throw new HttpError(
-      402,
-      row.role === 'admin' || row.role === 'hr'
-        ? 'Aboneliğiniz sona erdi. Devam etmek için paketinizi yenileyin.'
-        : 'Şirketinizin aboneliği sona erdi. Lütfen yöneticinize başvurun.'
-    );
-  }
-  return { ...claims, role: row.role, email: row.email, tenant_name: row.tenant_name, subscription_ok, perms: parsePermissions(row.permissions) };
+  const { scope: _s, month: _m, kind: _k, sensitive: _x, ...base } = claims as any;
+  return { row, ctx: { ...base, role: row.role, email: row.email, tenant_name: row.tenant_name, subscription_ok, perms: parsePermissions(row.permissions) } };
 }
 
 export function requireRole(c: Claims, ...roles: Role[]): void {

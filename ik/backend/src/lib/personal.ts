@@ -9,6 +9,15 @@ export const DISABILITY = ['yok', '1', '2', '3'] as const;
 export const EDU_LEVELS = ['ilkokul', 'ortaokul', 'lise', 'onlisans', 'lisans', 'yuksek_lisans', 'doktora'] as const;
 export const EDU_STATUS = ['mezun', 'devam', 'terk'] as const;
 
+// Raporlar için Türkçe etiketler
+export const GENDER_LABEL: Record<string, string> = { erkek: 'Erkek', kadin: 'Kadın', belirtilmemis: 'Belirtmek istemiyor' };
+export const MILITARY_LABEL: Record<string, string> = { tamamlandi: 'Yapıldı', muaf: 'Muaf', tecilli: 'Tecilli', yapilmadi: 'Yapılmadı' };
+export const MARITAL_LABEL: Record<string, string> = { bekar: 'Bekâr', evli: 'Evli', bosanmis: 'Boşanmış', dul: 'Dul' };
+export const ACCOUNT_LABEL: Record<string, string> = { vadesiz: 'Vadesiz hesap', maas: 'Maaş hesabı', diger: 'Diğer' };
+export const DISABILITY_LABEL: Record<string, string> = { yok: 'Yok', 1: '1. derece (%40–59)', 2: '2. derece (%60–79)', 3: '3. derece (%80 ve üzeri)' };
+export const EDU_LEVEL_LABEL: Record<string, string> = { ilkokul: 'İlkokul', ortaokul: 'Ortaokul', lise: 'Lise', onlisans: 'Önlisans', lisans: 'Lisans', yuksek_lisans: 'Yüksek lisans', doktora: 'Doktora' };
+export const EDU_STATUS_LABEL: Record<string, string> = { mezun: 'Mezun', devam: 'Devam ediyor', terk: 'Terk' };
+
 /** Düz metin alanlar (sütun = alan adı). */
 export const PLAIN_FIELDS = [
   'gender', 'nationality', 'military_status', 'marital_status', 'children_count',

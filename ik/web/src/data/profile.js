@@ -117,3 +117,25 @@ export function deleteEducation(id, eid) {
   if (LIVE) return request(`/employees/${id}/education/${eid}`, { method: 'DELETE' });
   return later(() => { const r = rec(id); r.education = r.education.filter((x) => x.id !== eid); return previewView(id); });
 }
+
+// ------------------------------------------------------------------ Çalışan raporu: künye + özlük alanları
+/** sensitive: kimlik no, engel derecesi, hesap no ve IBAN da gelir (yalnızca İK; canlıda denetim kaydına yazılır). */
+export async function fetchEmployeeReportFull(sensitive = false) {
+  if (LIVE) return request(`/reports/employees${sensitive ? '?sensitive=1' : ''}`);
+  const { fetchEmployeeReport } = await import('./leaves');
+  const d = await fetchEmployeeReport();
+  return {
+    ...d,
+    personal_access: 'full',
+    rows: d.rows.map((row) => {
+      const r = rec(row.id);
+      const v = previewView(row.id);
+      return {
+        ...row, ...r.profile,
+        edu_status: v.summary.status, edu_level: v.summary.highest_level, edu_school: v.summary.last_school, edu_department: v.summary.last_department,
+        completion: v.completion.percent,
+        ...(sensitive ? Object.fromEntries(SECRET.map((f) => [f, r.secret[f] ?? null])) : {}),
+      };
+    }),
+  };
+}

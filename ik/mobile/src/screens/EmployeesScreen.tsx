@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { api, can, Employee, Invite, Me, Role } from '../api';
 import { InviteCard } from './EmployeeDetailScreen';
 import { DateField, yearsAgo } from '../DateField';
@@ -15,6 +15,26 @@ export default function EmployeesScreen({
   const [list, setList] = useState<Employee[] | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const canReport = can(me, 'report');
+  const [busy, setBusy] = useState(false);
+
+  /** Çalışan raporunu Excel (CSV) olarak açar; İK isterse hassas bilgileri de ekler (denetim kaydına yazılır). */
+  async function download(sensitive: boolean) {
+    setBusy(true); setError(null);
+    try { const { url } = await api.reports.employeesLink(sensitive); await Linking.openURL(url); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+  function excel() {
+    if (!(isHR && can(me, 'employees'))) return download(false);
+    const q = 'Kimlik numarası, engel derecesi, hesap numarası ve IBAN da eklensin mi? Eklenirse bu dışa aktarım denetim kaydına yazılır.';
+    if (Platform.OS === 'web') return download(window.confirm(`Çalışan raporu\n\n${q}\n\nTamam: hassas bilgilerle · İptal: hassas bilgiler olmadan`));
+    Alert.alert('Çalışan raporu', q, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Hassas bilgiler olmadan', onPress: () => download(false) },
+      { text: 'Hassas bilgilerle', style: 'destructive', onPress: () => download(true) },
+    ]);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +65,9 @@ export default function EmployeesScreen({
         ListHeaderComponent={
           <>
             {canAdd && <Button title={isHR ? '+ Çalışan ekle' : '+ Ekibime çalışan ekle'} onPress={onAdd} style={{ marginBottom: 12 }} />}
+            {canReport && (
+              <Button title="Çalışan raporu (Excel)" variant="outline" onPress={excel} loading={busy} style={{ marginBottom: 12 }} />
+            )}
             <View style={[s.row, { gap: 8 }]}>
               <View style={{ flex: 1 }}>
                 <Input

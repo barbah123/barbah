@@ -412,6 +412,7 @@ export function createDemoApi() {
     },
     reports: {
       link: async (_m: string): Promise<{ url: string }> => { throw fail(400, 'Önizlemede Excel indirme kapalı'); },
+      employeesLink: async (_s = false): Promise<{ url: string }> => { throw fail(400, 'Önizlemede Excel indirme kapalı'); },
     },
     timesheet: {
       mine: async (month?: string) => wait(monthSheet(me(), month ?? today.slice(0, 7))),

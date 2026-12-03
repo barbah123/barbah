@@ -643,3 +643,7 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .linkbtn.danger { color: #b42318; }
 @media (max-width: 640px) { .pi__grid { grid-template-columns: 1fr; } .pi__missing { columns: 1; } }
 @media print { .pi__icon, .pi__actions { display: none; } }
+.colpick__group { grid-column: 1 / -1; font-size: 12px; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--color-divider); }
+.colpick__group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.colpick__menu { max-height: 70vh; overflow-y: auto; }
+.rep__sensitive { margin: 0 20px 10px; padding: 8px 12px; border-radius: 8px; background: var(--color-warn-bg, #fdf1e3); color: var(--color-warn-text, #8a4b0f); font-size: 13px; }

@@ -45,7 +45,7 @@ async function load(env: Env, tid: string, eid: string) {
 }
 
 /** Eğitim özeti: en yüksek tamamlanan seviye, son kurum ve bölüm. */
-function eduSummary(edu: Row[]) {
+export function eduSummary(edu: Row[]) {
   const rank = (l: string) => EDU_LEVELS.indexOf(l as any);
   const done = edu.filter((e) => e.status === 'mezun').sort((a, b) => rank(b.level) - rank(a.level));
   const ongoing = edu.find((e) => e.status === 'devam');
@@ -194,4 +194,43 @@ async function save(env: Env, c: Ctx, eid: string, plain: Record<string, unknown
   // Hassas değerler denetim kaydına yazılmaz; yalnızca hangi alanların değiştiği.
   await audit(env, c, 'profile.update', 'employee', eid, { fields: [...Object.keys(plain), ...Object.keys(secret)] });
   return json(await view(env, c, eid, eid === c.eid && !(isHR(c) && can(c, 'employees')) ? 'self' : 'full'));
+}
+
+/**
+ * Çalışan raporu için toplu özlük bilgisi. Müdür yalnızca iletişim/acil durum alanlarını alır; İK tüm düz alanları,
+ * eğitim özetini ve doluluk oranını alır. Hassas alanlar (kimlik no, engel derecesi, hesap no, IBAN) yalnızca İK
+ * açıkça isterse (sensitive) çözülür ve bu dışa aktarım denetim kaydına yazılır.
+ */
+export async function personalForReport(env: Env, c: Ctx, rows: Row[], sensitive: boolean) {
+  const full = isHR(c) && can(c, 'employees');
+  if (sensitive && !full) throw new HttpError(403, 'Hassas kişisel bilgileri yalnızca İK rapora ekleyebilir');
+  const [profs, edus] = await Promise.all([
+    env.DB.prepare('SELECT * FROM employee_profiles WHERE tenant_id = ?').bind(c.tid).all<Row>(),
+    full ? env.DB.prepare(
+      `SELECT employee_id, level, status, school, department, end_year FROM employee_education WHERE tenant_id = ?
+       ORDER BY COALESCE(end_year, 9999) DESC, created_at DESC`
+    ).bind(c.tid).all<Row>() : Promise.resolve({ results: [] as Row[] }),
+  ]);
+  const byEmp = new Map(profs.results.map((p) => [p.employee_id as string, p]));
+  const eduBy = new Map<string, Row[]>();
+  for (const e of edus.results) (eduBy.get(e.employee_id) ?? eduBy.set(e.employee_id, []).get(e.employee_id)!).push(e);
+  const out = new Map<string, Row>();
+  for (const r of rows) {
+    const p = byEmp.get(r.id) ?? {};
+    const o: Row = {};
+    for (const k of full ? PLAIN_FIELDS : MANAGER_FIELDS) o[k] = p[k] ?? null;
+    if (full) {
+      const edu = eduBy.get(r.id) ?? [];
+      const sum = eduSummary(edu);
+      o.edu_status = sum.status; o.edu_level = sum.highest_level; o.edu_school = sum.last_school; o.edu_department = sum.last_department;
+      const secrets = Object.fromEntries(Object.entries(SECRET_FIELDS).map(([f, col]) => [f, p[col] ? 'x' : null]));
+      o.completion = completion({ ...o, ...secrets, birth_date: r.birth_date, hire_date: r.hire_date, phone: r.phone, department: r.department_name, education: edu }).percent;
+      if (sensitive) {
+        for (const [f, col] of Object.entries(SECRET_FIELDS) as [SecretField, string][]) o[f] = await openField(key(env), c.tid, r.id, f, p[col] ?? null);
+      }
+    }
+    out.set(r.id, o);
+  }
+  if (sensitive) await audit(env, c, 'report.sensitive', 'report', null, { report: 'employees', count: rows.length });
+  return { access: full ? 'full' : 'limited', data: out };
 }

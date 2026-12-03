@@ -180,6 +180,8 @@ anında geçersiz olur ve cihazları iptal edilir.
 | GET / PUT | `/employees/:id/profile`, `/me/profile` | Özlük bilgileri (vatandaşlık, aile, adres, banka, iletişim, acil durum) + doluluk oranı; hassas alanlar maskeli |
 | POST | `/employees/:id/profile/reveal` | `{field}` — kimlik no / engel derecesi / hesap no / IBAN'ı açar; denetim kaydına yazılır |
 | POST / PUT / DELETE | `/employees/:id/education[/:eid]` | Eğitim geçmişi (İK); özet: eğitim durumu, en yüksek seviye, son kurum, bölüm |
+| GET | `/reports/employees[?sensitive=1]` | Çalışan raporu: künye + özlük alanları (İK tümü, müdür iletişim/acil durum); `sensitive` kimlik no, engel, hesap no, IBAN — yalnızca İK, `report.sensitive` denetime yazılır |
+| POST / GET | `/reports/link {kind:'employees', sensitive}`, `/reports/employees.csv?t=` | Mobilden çalışan raporu Excel'i (10 dk geçerli bağlantı; `report` yetkisi gerekir) |
 | GET | `/me/timesheet?month=` | Çalışanın aylık puantajı: günler, toplamlar, iz (SHA-256), onay durumu |
 | POST | `/me/timesheet/sign` | `{month, decision: approve\|dispute, hash, note}` — ay sonu onayı / itiraz |
 | GET | `/employees/:id/timesheet?month=` | Yönetici/İK: çalışanın ayı + onay geçmişi (zaman, IP, cihaz) |

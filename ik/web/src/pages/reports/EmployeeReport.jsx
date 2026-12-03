@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { Tag } from '../../components/ui';
 import { useAuth } from '../../data/api';
 import { downloadCsv } from '../../data/csv';
-import { fetchEmployeeReport, fmtDays } from '../../data/leaves';
+import { fmtDays } from '../../data/leaves';
+import { ACCOUNT, DISABILITY, EDU_LEVEL, EDU_STATUS, GENDER, MARITAL, MILITARY, fetchEmployeeReportFull, fmtIban } from '../../data/profile';
 import { roleLabels } from '../../data/mock';
 import { WORK, WORK_MODE, formatDate, matches } from '../../data/store';
 
@@ -37,8 +38,39 @@ const COLUMNS = [
   { k: 'exit_reason', l: 'Ayrılış nedeni', v: (r) => r.termination_reason },
   { k: 'role', l: 'Uygulama rolü', v: (r) => roleLabels[r.role] ?? '' },
   { k: 'annual', l: 'Kalan yıllık izin', v: (r) => r.annual_remaining, fmt: fmtDays, num: true },
+  // Kişisel bilgiler (özlük). g: 'p' = yalnızca İK, 'm' = müdür de görür (iletişim ve acil durum)
+  { k: 'gender', l: 'Cinsiyet', v: (r) => GENDER[r.gender] ?? '', g: 'p' },
+  { k: 'nationality', l: 'Uyruk', v: (r) => r.nationality, g: 'p' },
+  { k: 'military', l: 'Askerlik durumu', v: (r) => MILITARY[r.military_status] ?? '', g: 'p' },
+  { k: 'marital', l: 'Medeni hal', v: (r) => MARITAL[r.marital_status] ?? '', g: 'p' },
+  { k: 'children', l: 'Çocuk sayısı', v: (r) => r.children_count ?? '', num: true, g: 'p' },
+  { k: 'edu_status', l: 'Eğitim durumu', v: (r) => EDU_STATUS[r.edu_status] ?? '', g: 'p' },
+  { k: 'edu_level', l: 'En yüksek eğitim', v: (r) => EDU_LEVEL[r.edu_level] ?? '', s: (r) => (r.edu_level ? Object.keys(EDU_LEVEL).indexOf(r.edu_level) : -1), g: 'p' },
+  { k: 'edu_school', l: 'Son eğitim kurumu', v: (r) => r.edu_school, g: 'p' },
+  { k: 'edu_department', l: 'Bölüm', v: (r) => r.edu_department, g: 'p' },
+  { k: 'address', l: 'Adres', v: (r) => [r.address_line1, r.address_line2].filter(Boolean).join(' '), g: 'p' },
+  { k: 'city', l: 'Şehir', v: (r) => r.city, g: 'p' },
+  { k: 'country', l: 'Ülke', v: (r) => r.country, g: 'p' },
+  { k: 'postal', l: 'Posta kodu', v: (r) => r.postal_code, g: 'p' },
+  { k: 'home_phone', l: 'Ev telefonu', v: (r) => r.home_phone, g: 'p' },
+  { k: 'personal_email', l: 'E-posta (kişisel)', v: (r) => r.personal_email, g: 'm' },
+  { k: 'personal_phone', l: 'Telefon (kişisel)', v: (r) => r.personal_phone, g: 'm' },
+  { k: 'emergency_name', l: 'Acil durum kişisi', v: (r) => r.emergency_name, g: 'm' },
+  { k: 'emergency_phone', l: 'Acil durum telefonu', v: (r) => r.emergency_phone, g: 'm' },
+  { k: 'emergency_relation', l: 'Yakınlık derecesi', v: (r) => r.emergency_relation, g: 'm' },
+  { k: 'bank', l: 'Banka', v: (r) => r.bank_name, g: 'p' },
+  { k: 'account_type', l: 'Hesap tipi', v: (r) => ACCOUNT[r.account_type] ?? '', g: 'p' },
+  { k: 'completion', l: 'Özlük doluluk', v: (r) => r.completion ?? '', fmt: (n) => `%${n}`, num: true, g: 'p' },
+  // Hassas: seçilince sunucudan ayrıca istenir, denetim kaydına yazılır, seçim hatırlanmaz
+  { k: 'national_id', l: 'Kimlik numarası', v: (r) => r.national_id, g: 's' },
+  { k: 'disability', l: 'Engel derecesi', v: (r) => DISABILITY[r.disability] ?? '', g: 's' },
+  { k: 'account_no', l: 'Hesap numarası', v: (r) => r.account_no, g: 's' },
+  { k: 'iban', l: 'IBAN', v: (r) => (r.iban ? fmtIban(r.iban) : ''), g: 's' },
 ];
-const GROUPS = [['department', 'Birim'], ['manager', 'Yönetici'], ['mode', 'Çalışma şekli'], ['type', 'Sözleşme türü'], ['workplace', 'İşyeri'], ['status', 'Durum']];
+const SENSITIVE = COLUMNS.filter((c) => c.g === 's').map((c) => c.k);
+const COL_GROUPS = [[undefined, 'Künye'], ['p', 'Kişisel bilgiler'], ['m', 'İletişim ve acil durum'], ['s', 'Hassas (yalnızca İK)']];
+const GROUPS = [['department', 'Birim'], ['manager', 'Yönetici'], ['mode', 'Çalışma şekli'], ['type', 'Sözleşme türü'], ['workplace', 'İşyeri'], ['status', 'Durum'],
+  ['gender', 'Cinsiyet', 'p'], ['marital', 'Medeni hal', 'p'], ['edu_level', 'Eğitim seviyesi', 'p'], ['city', 'Şehir', 'p']];
 const KEY = 'rita.report.employees.cols';
 
 export default function EmployeeReport() {
@@ -47,15 +79,19 @@ export default function EmployeeReport() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [cols, setCols] = useState(() => {
-    try { const v = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(v)) return v; } catch { /* yok */ }
+    try { const v = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(v)) return v.filter((k) => !SENSITIVE.includes(k)); } catch { /* yok */ }
     return COLUMNS.filter((c) => c.on).map((c) => c.k);
   });
   const [f, setF] = useState({ q: '', status: 'active', department: '', mode: '', type: '', from: '', to: '' });
   const [sort, setSort] = useState({ k: 'name', dir: 1 });
   const [group, setGroup] = useState('department');
 
-  useEffect(() => { fetchEmployeeReport().then(setData, (x) => setErr(x.message)); }, []);
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(cols)); }, [cols]);
+  const sensitive = cols.some((k) => SENSITIVE.includes(k));
+  useEffect(() => { setErr(''); fetchEmployeeReportFull(sensitive).then(setData, (x) => setErr(x.message)); }, [sensitive]);
+  // Hassas sütun seçimi tarayıcıda saklanmaz: rapor her açılışta maskesiz veri istemeden başlar
+  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(cols.filter((k) => !SENSITIVE.includes(k)))); }, [cols]);
+  const full = data?.personal_access === 'full';
+  const allowed = (c) => !c.g || c.g === 'm' || full;
 
   const today = data?.today ?? new Date().toISOString().slice(0, 10);
   const all = data?.rows ?? [];
@@ -74,7 +110,7 @@ export default function EmployeeReport() {
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr')) * sort.dir;
     });
   }, [all, f, sort, today]);
-  const shown = COLUMNS.filter((c) => cols.includes(c.k));
+  const shown = COLUMNS.filter((c) => cols.includes(c.k) && (!data || allowed(c)));
   const dist = useMemo(() => {
     const c = COLUMNS.find((x) => x.k === group);
     const m = new Map();
@@ -82,7 +118,11 @@ export default function EmployeeReport() {
     return [...m].sort((a, b) => b[1] - a[1]);
   }, [rows, group, today]);
 
-  const toggle = (k) => setCols((x) => (x.includes(k) ? x.filter((y) => y !== k) : COLUMNS.map((c) => c.k).filter((y) => x.includes(y) || y === k)));
+  const toggle = (k) => {
+    if (SENSITIVE.includes(k) && !cols.includes(k) && !sensitive
+      && !window.confirm('Kimlik numarası, engel derecesi, hesap numarası ve IBAN gibi hassas bilgiler açık olarak rapora eklenecek. Bu işlem denetim kaydına yazılır. Devam edilsin mi?')) return;
+    setCols((x) => (x.includes(k) ? x.filter((y) => y !== k) : COLUMNS.map((c) => c.k).filter((y) => x.includes(y) || y === k)));
+  };
   const excel = () => downloadCsv(`calisan-raporu-${today}.csv`, shown.map((c) => c.l), rows.map((r) => shown.map((c) => c.v(r, today))));
   const sortBy = (k) => setSort((s) => ({ k, dir: s.k === k ? -s.dir : 1 }));
 
@@ -102,9 +142,16 @@ export default function EmployeeReport() {
           <details className="colpick">
             <summary className="btn">Sütunlar ({shown.length})</summary>
             <div className="colpick__menu">
-              {COLUMNS.map((c) => (
-                <label key={c.k} className="check small"><input type="checkbox" disabled={c.fixed} checked={cols.includes(c.k)} onChange={() => toggle(c.k)} /> {c.l}</label>
-              ))}
+              {COL_GROUPS.map(([g, title]) => {
+                const list = COLUMNS.filter((c) => c.g === g && (!data || allowed(c)));
+                if (!list.length) return null;
+                return [
+                  <div key={`h-${title}`} className="colpick__group">{title}</div>,
+                  ...list.map((c) => (
+                    <label key={c.k} className="check small"><input type="checkbox" disabled={c.fixed} checked={cols.includes(c.k)} onChange={() => toggle(c.k)} /> {c.l}</label>
+                  )),
+                ];
+              })}
               <button type="button" className="linkbtn small" onClick={() => setCols(COLUMNS.filter((c) => c.on).map((c) => c.k))}>Varsayılana dön</button>
             </div>
           </details>
@@ -134,13 +181,14 @@ export default function EmployeeReport() {
         <div className="rep__dist no-print">
           <span className="muted small">Dağılım:</span>
           <select className="input" aria-label="Dağılım" value={group} onChange={(e) => setGroup(e.target.value)}>
-            {GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {GROUPS.filter(([, , g]) => !g || full).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           {dist.map(([k, n]) => <span key={k} className="rep__chip">{k} <b>{n}</b></span>)}
         </div>
       )}
 
       {err && <div className="warn-text" role="alert">{err}</div>}
+      {sensitive && data && <div className="rep__sensitive no-print" role="status">Raporda hassas kişisel bilgiler açık görünüyor. Excel'i paylaşırken dikkatli olun; bu görüntüleme denetim kaydına yazıldı.</div>}
       <div className="daily__scroll">
         <table className="table rep__table">
           <thead>
@@ -171,7 +219,7 @@ export default function EmployeeReport() {
           </tbody>
         </table>
       </div>
-      <p className="muted small no-print rep__foot">Sütun seçiminiz bu tarayıcıda hatırlanır. Başlıklara tıklayarak sıralayabilirsiniz; Excel'e görünen sütunlar ve satırlar aktarılır.</p>
+      <p className="muted small no-print rep__foot">Sütun seçiminiz bu tarayıcıda hatırlanır (hassas sütunlar hariç). Başlıklara tıklayarak sıralayabilirsiniz; Excel'e görünen sütunlar ve satırlar aktarılır.</p>
     </section>
   );
 }

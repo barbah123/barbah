@@ -373,6 +373,8 @@ const realApi = {
   },
   reports: {
     link: (month: string) => request<{ url: string }>('/reports/link', { method: 'POST', body: { month } }),
+    /** Çalışan raporu (künye + yetkiye göre kişisel bilgiler); sensitive: kimlik no, IBAN vb. (yalnızca İK, denetime yazılır). */
+    employeesLink: (sensitive = false) => request<{ url: string }>('/reports/link', { method: 'POST', body: { kind: 'employees', sensitive } }),
   },
   timesheet: {
     mine: (month?: string) => request<MonthSheet>(`/me/timesheet${q({ month })}`),

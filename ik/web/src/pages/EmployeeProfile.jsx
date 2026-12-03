@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Card, Button, Avatar, KV, Progress, initials } from '../components/ui';
+import { Card, Button, Face, KV, Progress } from '../components/ui';
 import { findEmployee, useEmployees } from '../data/store';
 
 const TABS = ['Kişisel', 'İş Bilgileri', 'İzin', 'Belgeler', 'Zimmet', 'Notlar'];
@@ -25,7 +25,7 @@ export default function EmployeeProfile() {
       <div className="breadcrumb"><Link to="/calisanlar">Çalışanlar</Link> › {e.name}</div>
 
       <header className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
-        <Avatar initials={initials(e.name)} size="lg" />
+        <Face name={e.name} size={76} />
         <div style={{ flex: '1 1 260px' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>{e.name}</h1>
           <div className="subtitle">{e.title} · {e.department} Ekibi · {e.office}</div>

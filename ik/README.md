@@ -139,6 +139,10 @@ anında geçersiz olur ve cihazları iptal edilir.
 |---|---|---|
 | POST | `/auth/setup` | Yeni şirket + ilk admin + 30 gün deneme (`accept_terms` zorunlu) |
 | POST | `/auth/login` | Giriş (hız sınırlı) |
+| GET/POST | `/employees/:id/documents` | Vize belgeleri: listele / yükle (admin, İK; içerik açılamaz) |
+| DELETE | `/employees/:id/documents/:doc` | Belgeyi sil (admin, İK) |
+| GET | `/me/documents`, `/me/documents/:id/link` | Çalışanın kendi belgeleri; 5 dk geçerli açma bağlantısı |
+| GET | `/documents/file?t=` | Belgeyi aç/indir (yalnızca bağlantıyı alan çalışan) |
 | POST | `/auth/invite-info`, `/auth/accept-invite` | Aktivasyon kodunu doğrula / hesabı aç veya parolayı sıfırla |
 | GET | `/me` | Profil + rol + abonelik durumu + KVKK onayı gerekli mi |
 | GET/POST | `/me/consent` | KVKK metni / onay |
@@ -209,6 +213,10 @@ npm run dev            # http://localhost:5173
 | `JWT_SECRET`, `CRON_SECRET` | Deploy workflow ilk seferde otomatik üretir |
 | `PLATFORM_ADMIN_EMAILS` | `npx wrangler secret put PLATFORM_ADMIN_EMAILS` (virgülle ayrılmış e-postalar) |
 | `EXPO_ACCESS_TOKEN` | İsteğe bağlı; Expo'da gelişmiş push güvenliği açılırsa |
+| `DOCS_KEY` | Deploy workflow ilk seferde üretir. Belge şifreleme anahtarı: **değiştirilirse eski belgeler açılamaz**, ayrıca güvenli bir yerde yedekleyin |
+
+**R2 (belge depolama):** Cloudflare panelinde R2 bir kez etkinleştirilmeli (ücretsiz kota 10 GB) ve
+`CLOUDFLARE_API_TOKEN`'a *Workers R2 Storage: Edit* izni verilmeli; `rita-docs` kovasını workflow oluşturur.
 
 Deploy: `main`'e `ik/backend/**` değişikliği gelince `.github/workflows/deploy-ik.yml`
 D1 veritabanını oluşturur, migration'ları uygular ve Worker'ı yayınlar (`ik-api.barbah.workers.dev`).

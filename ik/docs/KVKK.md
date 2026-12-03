@@ -24,6 +24,7 @@ koşullarında bu ilişki tanımlı (`/legal/terms`), ayrıca imzalı bir sözle
 | Erişim kontrolü | Rol bazlı yetki; müdür yalnızca kendi ekibini görür. Çalışan rehberinde telefon ve işe giriş tarihi gibi alanlar yalnızca İK'ya açıktır. |
 | İzlenebilirlik | Tüm yönetim işlemleri `audit_log` tablosuna yazılır. |
 | Güvenlik | Parolalar PBKDF2 ile özetlenir. Davet kodları yalnızca özet (hash) olarak saklanır. Giriş ve kod denemelerinde hız sınırı var. Tüm trafik HTTPS. |
+| Vize belgeleri | Pasaport/vize bilgisi içerdiği için en sıkı kural: yönetici ve İK yükler ve siler ama **içeriği açamaz**; yalnızca çalışanın kendisi 5 dakika geçerli kişisel bir bağlantıyla açar. Dosyalar R2'de, şirkete özel anahtarla AES-256-GCM ile şifreli durur; dosya türü içerikten doğrulanır (PDF/JPG/PNG/HEIC). Yükleme, açma ve silme `audit_log`'a yazılır. Çalışan hesabını silerse belgeleri de silinir. |
 | Silme | Çalışan uygulamadan hesabını silebilir; giriş, cihaz ve bildirim verileri hemen silinir, İK'ya talep düşer. Şirket silinince tüm veri 30 gün sonra kalıcı olarak silinir. |
 | Saklama | Giriş-çıkış kayıtları işverenin yasal saklama yükümlülüğü kapsamında kalır. *Yapılacak:* şirket bazında saklama süresi ayarı ve süresi dolan kayıtların otomatik anonimleştirilmesi. |
 

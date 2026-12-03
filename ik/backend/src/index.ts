@@ -2,6 +2,7 @@ import { attendanceRoutes } from './routes/attendance.ts';
 import { authRoutes } from './routes/auth.ts';
 import { departmentRoutes } from './routes/departments.ts';
 import { deviceRoutes } from './routes/devices.ts';
+import { documentRoutes } from './routes/documents.ts';
 import { employeeRoutes } from './routes/employees.ts';
 import { legalRoutes } from './routes/legal.ts';
 import { meRoutes } from './routes/me.ts';
@@ -22,6 +23,8 @@ export interface Env {
   APP_NAME?: string;
   LEGAL_ENTITY?: string;
   SUPPORT_EMAIL?: string;
+  DOCS?: R2Bucket;                  // çalışan belgeleri (R2)
+  DOCS_KEY?: string;                // belge şifreleme ana anahtarı (secret)
 }
 
 type Handler = (request: Request, env: Env, path: string, ctx: ExecutionContext) => Promise<Response>;
@@ -51,6 +54,9 @@ export default {
         const key = request.headers.get('X-Cron-Secret') ?? '';
         if (!env.CRON_SECRET || !timingSafeEqual(key, env.CRON_SECRET)) return json({ error: 'Yetkisiz' }, 401);
         return json({ ok: true, ...(await runScheduled(env)) });
+      }
+      if (path === '/documents/file' || path.startsWith('/me/documents') || /^\/employees\/[^/]+\/documents(\/|$)/.test(path)) {
+        return await documentRoutes(request, env, path);
       }
       for (const [prefix, handler] of ROUTES) {
         if (path === prefix || path.startsWith(prefix + '/')) return await handler(request, env, path, ctx);

@@ -2,6 +2,7 @@
 //  1) Sabah / akşam hatırlatmaları (şirket ayarına göre, çalışan başına günde bir kez)
 //  2) Silinmiş şirketlerin 30 gün sonra kalıcı temizliği
 //  3) Eski rate-limit kayıtlarının temizliği
+import { deleteDocs } from './docs.ts';
 import type { Env } from '../index.ts';
 import { loadCalendar } from './timesheet.ts';
 import { sendToTokens } from './push.ts';
@@ -49,6 +50,7 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
     .bind(now - PURGE_AFTER_S)
     .all<{ id: string }>();
   for (const { id } of dead) {
+    await deleteDocs(env, 'tenant_id = ?', id);
     await env.DB.batch(
       ['attendance_events', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
         'deletion_requests', 'audit_log', 'users', 'employees', 'workplaces', 'departments', 'subscriptions']

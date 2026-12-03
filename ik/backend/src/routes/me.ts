@@ -1,3 +1,4 @@
+import { deleteDocs } from '../lib/docs.ts';
 import type { Env } from '../index.ts';
 import { audit, authenticate, clientIp } from '../lib/context.ts';
 import { HttpError, json, readJson, requireFields } from '../lib/http.ts';
@@ -120,6 +121,8 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
         throw new HttpError(409, 'Şirketin tek yöneticisisiniz. Önce başka bir yönetici atayın ya da şirket hesabını silin.');
       }
     }
+    // Belgeleri yalnızca çalışan açabildiği için hesabıyla birlikte silinir.
+    await deleteDocs(env, 'tenant_id = ? AND employee_id = ?', c.tid, c.eid);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(c.uid),
       env.DB.prepare('DELETE FROM push_tokens WHERE user_id = ?').bind(c.uid),

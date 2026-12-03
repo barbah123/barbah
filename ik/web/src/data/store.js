@@ -54,3 +54,27 @@ export const matches = (q, fields) => {
   const hay = fold(fields.filter(Boolean).join(' '));
   return fold(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 };
+
+// --- Vize belgeleri (önizleme: yalnızca bilgiler tutulur, dosya içeriği saklanmaz)
+const iso = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const ago = (days) => Date.now() - days * 86400000;
+let docs = [
+  { id: 'd1', employeeId: 1, title: 'Schengen vizesi', country: 'Almanya', validUntil: iso(210), fileName: 'schengen.pdf', type: 'PDF', size: 655000, createdAt: ago(2), openedAt: null, uploadedBy: 'Selin Arslan' },
+  { id: 'd2', employeeId: 1, title: 'ABD B1/B2 vizesi', country: 'ABD', validUntil: iso(17), fileName: 'abd-vize.pdf', type: 'PDF', size: 412000, createdAt: ago(40), openedAt: ago(39), uploadedBy: 'Selin Arslan' },
+  { id: 'd3', employeeId: 2, title: 'Schengen vizesi', country: 'Hollanda', validUntil: iso(95), fileName: 'schengen-nl.jpg', type: 'Fotoğraf', size: 1830000, createdAt: ago(12), openedAt: ago(11), uploadedBy: 'Barbah Yönetici' },
+  { id: 'd4', employeeId: 3, title: 'İngiltere vizesi', country: 'Birleşik Krallık', validUntil: iso(-20), fileName: 'uk-vize.pdf', type: 'PDF', size: 380000, createdAt: ago(200), openedAt: null, uploadedBy: 'Selin Arslan' },
+];
+const docListeners = new Set();
+const docEmit = () => docListeners.forEach((l) => l());
+export const useDocs = (employeeId) => {
+  const all = useSyncExternalStore((l) => { docListeners.add(l); return () => docListeners.delete(l); }, () => docs);
+  return all.filter((d) => d.employeeId === employeeId).sort((a, b) => b.createdAt - a.createdAt);
+};
+export function addDoc(employeeId, file, meta) {
+  docs = [...docs, {
+    id: 'd' + Date.now(), employeeId, title: meta.title || 'Vize belgesi', country: meta.country || '', validUntil: meta.validUntil || '',
+    fileName: file.name, type: file.type === 'application/pdf' ? 'PDF' : 'Fotoğraf', size: file.size, createdAt: Date.now(), openedAt: null, uploadedBy: 'Barbah Yönetici',
+  }];
+  docEmit();
+}
+export function removeDoc(id) { docs = docs.filter((d) => d.id !== id); docEmit(); }

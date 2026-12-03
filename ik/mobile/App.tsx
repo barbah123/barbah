@@ -18,6 +18,7 @@ import EmployeeDetailScreen from './src/screens/EmployeeDetailScreen';
 import WorkplaceScreen from './src/screens/WorkplaceScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import CompanySettingsScreen from './src/screens/CompanySettingsScreen';
+import { MyDocumentsScreen } from './src/screens/DocumentsScreens';
 
 const Stack = createNativeStackNavigator();
 const nav = createNavigationContainerRef<any>();
@@ -135,6 +136,7 @@ export default function App() {
               <Stack.Screen name="AddEmployee">
                 {({ navigation }) => <AddEmployeeScreen onBack={() => navigation.goBack()} onSaved={() => navigation.goBack()} />}
               </Stack.Screen>
+              <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Company">
                 {({ navigation }) => <CompanySettingsScreen me={me} onBack={() => navigation.goBack()} onDeleted={clearSession} />}

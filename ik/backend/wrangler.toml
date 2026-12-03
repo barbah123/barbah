@@ -12,6 +12,11 @@ binding = "DB"
 database_name = "ik-db"
 database_id = "placeholder"
 
+# Çalışan belgeleri (vize vb.). Dosyalar ayrıca DOCS_KEY ile şifrelenir.
+[[r2_buckets]]
+binding = "DOCS"
+bucket_name = "rita-docs"
+
 # Hatırlatmalar ve temizlik işleri 5 dakikada bir (işler idempotent)
 [triggers]
 crons = ["*/5 * * * *"]

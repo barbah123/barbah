@@ -251,3 +251,17 @@ textarea.input { height: 84px; padding: 10px 12px; resize: vertical; }
   .sidebar__brand-box img { height: 22px; }
   .sidebar__link { flex: none; padding: 8px 12px; }
 }
+
+/* Vize belgeleri */
+.lock-note { display: flex; gap: 12px; align-items: flex-start; background: var(--color-accent-tint); border-radius: var(--radius-lg); padding: 14px 16px; font-size: var(--fs-md); line-height: 1.5; color: var(--color-text-label); }
+.lock-note svg { width: 20px; height: 20px; flex: none; color: var(--color-primary); margin-top: 1px; }
+.lock-note b { color: var(--color-text); }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 26px 16px; border: 2px dashed var(--color-input-border); border-radius: var(--radius-lg); background: #fff; cursor: pointer; color: var(--color-primary); }
+.drop:hover, .drop--on { border-color: var(--color-accent); background: var(--color-accent-tint); }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.doc { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--color-divider); flex-wrap: wrap; }
+.doc__icon { width: 44px; height: 52px; border-radius: 8px; background: var(--color-bg); border: 1px solid var(--color-border); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--color-primary); flex: none; }
+.doc__title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tag--danger { background: #fde8e6; color: #b42318; }
+.btn--danger { border-color: #b42318; color: #b42318; }
+@media (max-width: 760px) { .grid-3 { grid-template-columns: minmax(0, 1fr); } }

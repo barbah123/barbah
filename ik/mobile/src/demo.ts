@@ -2,7 +2,7 @@
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
 import { matchesQuery } from './text';
 import type {
-  AttendanceEvent, Daily, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  AttendanceEvent, Daily, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
   PunchInput, Role, TenantSettings, Today, Workplace,
 } from './api';
 import { defaultDemoKvkk } from './demoText';
@@ -134,6 +134,21 @@ const lastValid = (eid: string) => events.filter((x) => x.employee_id === eid &&
 const name = (eid: string) => { const e = emps.find((x) => x.id === eid)!; return `${e.first_name} ${e.last_name}`; };
 
 let session: string | null = null;  // employee id
+
+// Vize belgeleri (yalnızca bilgileri; önizlemede dosya içeriği tutulmaz)
+const isoIn = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const docs: (EmployeeDocument & { employee_id: string })[] = [
+  { id: 'doc-1', employee_id: 'e-barbah', category: 'visa', title: 'ABD B1/B2 vizesi', country: 'ABD', valid_until: isoIn(17), file_name: 'abd-vize.pdf',
+    content_type: 'application/pdf', size: 412_000, created_at: nowS() - 40 * 86400, first_downloaded_at: nowS() - 39 * 86400, download_count: 2, uploaded_by_name: 'Selin Arslan' },
+  { id: 'doc-2', employee_id: 'e-barbah', category: 'visa', title: 'Schengen vizesi', country: 'Almanya', valid_until: isoIn(210), file_name: 'schengen.pdf',
+    content_type: 'application/pdf', size: 655_000, created_at: nowS() - 2 * 86400, first_downloaded_at: null, download_count: 0, uploaded_by_name: 'Selin Arslan' },
+  { id: 'doc-3', employee_id: 'e-can', category: 'visa', title: 'Schengen vizesi', country: 'Hollanda', valid_until: isoIn(95), file_name: 'schengen-nl.jpg',
+    content_type: 'image/jpeg', size: 1_830_000, created_at: nowS() - 12 * 86400, first_downloaded_at: nowS() - 11 * 86400, download_count: 1, uploaded_by_name: 'Barbah Yönetici' },
+  { id: 'doc-4', employee_id: 'e-elif', category: 'visa', title: 'İngiltere vizesi', country: 'Birleşik Krallık', valid_until: isoIn(-20), file_name: 'uk-vize.pdf',
+    content_type: 'application/pdf', size: 380_000, created_at: nowS() - 200 * 86400, first_downloaded_at: null, download_count: 0, uploaded_by_name: 'Selin Arslan' },
+];
+const strip = ({ employee_id: _e, ...d }: (typeof docs)[number]) => d as EmployeeDocument;
+const requireHR = () => { const r = emps.find((x) => x.id === me())?.role; if (r !== 'admin' && r !== 'hr') throw fail(403, 'Bu işlem için yetkiniz yok'); };
 let consented = new Set<string>();
 const code = () => Array.from({ length: 10 }, () => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 31)]).join('').replace(/^(.{4})(.{4})/, '$1-$2-');
 const invite = (eid: string): Invite => {
@@ -249,6 +264,33 @@ export function createDemoApi() {
       decide: async (eid: string, decision: 'approve' | 'reject') => {
         events.find((x) => x.id === eid)!.status = decision === 'approve' ? 'approved' : 'rejected';
         return wait({});
+      },
+    },
+    documents: {
+      mine: async () => wait(docs.filter((d) => d.employee_id === me()).sort((a, b) => b.created_at - a.created_at).map(strip)),
+      link: async (id: string): Promise<{ url: string; expires_in: number }> => {
+        const d = docs.find((x) => x.id === id && x.employee_id === me());
+        if (!d) throw fail(404, 'Belge bulunamadı');
+        d.download_count++; d.first_downloaded_at ??= nowS();
+        await wait(null);
+        throw fail(400, 'Önizlemede dosya açılmaz. Gerçek uygulamada belge 5 dakika geçerli, yalnızca size özel bir bağlantıyla açılır.');
+      },
+      listFor: async (employeeId: string) => { requireHR(); return wait(docs.filter((d) => d.employee_id === employeeId).sort((a, b) => b.created_at - a.created_at).map(strip)); },
+      upload: async (employeeId: string, file: PickedFile, meta: DocumentUpload) => {
+        requireHR();
+        const u = emps.find((x) => x.id === me())!;
+        const d = { id: id(), employee_id: employeeId, category: 'visa' as const, title: meta.title, country: meta.country || null,
+          valid_until: meta.valid_until || null, file_name: file.name, content_type: file.mimeType?.startsWith('image/') ? 'image/jpeg' : 'application/pdf',
+          size: (file.file as any)?.size ?? 250_000, created_at: nowS(), first_downloaded_at: null, download_count: 0, uploaded_by_name: `${u.first_name} ${u.last_name}` };
+        docs.push(d);
+        return wait(strip(d));
+      },
+      remove: async (employeeId: string, docId: string) => {
+        requireHR();
+        const i = docs.findIndex((d) => d.id === docId && d.employee_id === employeeId);
+        if (i < 0) throw fail(404, 'Belge bulunamadı');
+        docs.splice(i, 1);
+        return wait({ ok: true as const });
       },
     },
     employees: {

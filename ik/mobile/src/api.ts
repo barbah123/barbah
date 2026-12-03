@@ -192,6 +192,27 @@ export class ApiError extends Error {
   }
 }
 
+/** Çalışana özel belge (vize). İçeriği yalnızca çalışan açabilir; yöneticiler yalnızca bu bilgileri görür. */
+export interface EmployeeDocument {
+  id: string;
+  category: 'visa';
+  title: string;
+  country: string | null;
+  valid_until: string | null;
+  file_name: string;
+  content_type: string;
+  size: number;
+  created_at: number;
+  first_downloaded_at: number | null;
+  download_count: number;
+  uploaded_by_name: string | null;
+}
+
+/** Seçilen dosya: telefonda uri, web'de File nesnesi. */
+export interface PickedFile { uri: string; name: string; mimeType?: string; file?: Blob }
+
+export interface DocumentUpload { title: string; country?: string; valid_until?: string }
+
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
@@ -199,15 +220,17 @@ export function setUnauthorizedHandler(fn: () => void) {
 
 async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = await SecureStore.getItem(TOKEN_KEY);
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       method: options.method ?? 'GET',
       headers: {
-        'Content-Type': 'application/json',
+        // FormData'da içerik türünü (sınır değeriyle) fetch kendisi koyar
+        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
     });
   } catch {
     throw new ApiError(0, 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
@@ -286,6 +309,22 @@ const realApi = {
     review: () => request<AttendanceEvent[]>('/attendance/review'),
     decide: (id: string, decision: 'approve' | 'reject') =>
       request(`/attendance/${id}/review`, { method: 'POST', body: { decision } }),
+  },
+  documents: {
+    mine: () => request<EmployeeDocument[]>('/me/documents'),
+    link: (id: string) => request<{ url: string; expires_in: number }>(`/me/documents/${id}/link`),
+    listFor: (employeeId: string) => request<EmployeeDocument[]>(`/employees/${employeeId}/documents`),
+    upload: (employeeId: string, file: PickedFile, meta: DocumentUpload) => {
+      const fd = new FormData();
+      if (file.file) fd.append('file', file.file, file.name);
+      else fd.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any);
+      fd.append('title', meta.title);
+      if (meta.country) fd.append('country', meta.country);
+      if (meta.valid_until) fd.append('valid_until', meta.valid_until);
+      return request<EmployeeDocument>(`/employees/${employeeId}/documents`, { method: 'POST', body: fd });
+    },
+    remove: (employeeId: string, id: string) =>
+      request<{ ok: true }>(`/employees/${employeeId}/documents/${id}`, { method: 'DELETE' }),
   },
   employees: {
     list: (p: { q?: string; status?: string } = {}) => request<Employee[]>(`/employees${q(p)}`),

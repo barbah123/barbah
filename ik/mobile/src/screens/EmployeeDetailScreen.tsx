@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { VisaDocsAdmin } from './DocumentsScreens';
 import { api, EmployeeDetail, Invite, Me, Role } from '../api';
 import { colors, todayISO } from '../theme';
 import { Badge, Button, Card, Chip, ErrorText, Header, Input, ROLE_LABEL, s } from '../ui';
@@ -19,14 +20,15 @@ export function InviteCard({ invite }: { invite: Invite }) {
   );
 }
 
-export default function EmployeeDetailScreen({ id, me, onBack, onHistory }: {
-  id: string; me: Me; onBack: () => void; onHistory: (title: string) => void;
+export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initialTab = 'info' }: {
+  id: string; me: Me; onBack: () => void; onHistory: (title: string) => void; initialTab?: 'info' | 'visa';
 }) {
   const [e, setE] = useState<EmployeeDetail | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [term, setTerm] = useState({ open: false, date: todayISO(), reason: '' });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'info' | 'visa'>(initialTab);
 
   const load = useCallback(() => api.employees.get(id).then(setE).catch((x) => setError(x.message)), [id]);
   useEffect(() => { load(); }, [load]);
@@ -45,7 +47,15 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory }: {
   return (
     <View style={s.screen}>
       <Header title={name} onBack={onBack} />
+      <View style={tabStyles.bar}>
+        {([['info', 'Bilgiler'], ['visa', 'Vize belgeleri']] as const).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setTab(k)} style={[tabStyles.tab, tab === k && tabStyles.on]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+            <Text style={[tabStyles.text, tab === k && { color: colors.primary }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {tab === 'visa' ? <VisaDocsAdmin employeeId={id} firstName={e.first_name} hasAccount={!!e.login_email} /> : <>
         <Card>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>{name}</Text>
@@ -102,10 +112,18 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory }: {
             ))}
           </>
         )}
+        </>}
       </ScrollView>
     </View>
   );
 }
+
+const tabStyles = {
+  bar: { flexDirection: 'row' as const, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 12 },
+  tab: { paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  on: { borderBottomColor: colors.accent },
+  text: { fontSize: 15, fontWeight: '600' as const, color: colors.sub },
+};
 
 function Info({ k, v }: { k: string; v: string | null | undefined }) {
   return (

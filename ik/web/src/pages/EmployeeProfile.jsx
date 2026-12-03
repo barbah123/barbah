@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Card, Button, Face, KV, Progress } from '../components/ui';
 import { findEmployee, useEmployees } from '../data/store';
+import VisaDocs from './VisaDocs';
 
-const TABS = ['Kişisel', 'İş Bilgileri', 'İzin', 'Belgeler', 'Zimmet', 'Notlar'];
+const TABS = ['Kişisel', 'İş Bilgileri', 'İzin', 'Belgeler', 'Vize Belgeleri', 'Zimmet', 'Notlar'];
 const statusLabel = { pending: 'Onay bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' };
 
 export default function EmployeeProfile() {
@@ -85,19 +86,20 @@ export default function EmployeeProfile() {
               ))}
             </Card>
           )}
+          {tab === 4 && <VisaDocs employee={e} />}
           {tab === 3 && (
             <Card title="Belgeler" action={<Button>Yükle</Button>}>
               {e.documents.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz belge yüklenmedi.</div>}
               {e.documents.map((d) => <KV key={d.name} k={d.name}>{d.meta}</KV>)}
             </Card>
           )}
-          {tab === 4 && (
+          {tab === 5 && (
             <Card title="Zimmetli Eşyalar">
               {e.assets.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Zimmetli eşya yok.</div>}
               {e.assets.map((a) => <KV key={a.name} k={a.name}>{a.meta}</KV>)}
             </Card>
           )}
-          {tab === 5 && (
+          {tab === 6 && (
             <Card title="Notlar">
               {e.notes.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz not yok.</div>}
               {e.notes.map((n) => <KV key={n.who} k={n.who}>{n.text}</KV>)}

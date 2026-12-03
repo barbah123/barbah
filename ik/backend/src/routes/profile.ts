@@ -74,7 +74,7 @@ async function view(env: Env, c: Ctx, eid: string, access: Access) {
   }
   return {
     access,
-    profile: { ...out, ...secrets },
+    profile: { ...out, ...secrets, birth_date: emp.birth_date ?? null },
     education: edu,
     summary: eduSummary(edu),
     completion: completion(filled),

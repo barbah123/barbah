@@ -22,6 +22,7 @@ import CompanySettingsScreen from './src/screens/CompanySettingsScreen';
 import { MyDocumentsScreen } from './src/screens/DocumentsScreens';
 import LeavesScreen from './src/screens/LeavesScreen';
 import LeaveApprovalsScreen from './src/screens/LeaveApprovalsScreen';
+import PersonalInfoScreen from './src/screens/PersonalInfoScreen';
 
 const Stack = createNativeStackNavigator();
 const nav = createNavigationContainerRef<any>();
@@ -140,7 +141,7 @@ export default function App() {
               </Stack.Screen>
               <Stack.Screen name="EmployeeDetail">
                 {({ navigation, route }) => {
-                  const { id, tab } = route.params as { id: string; tab?: 'info' | 'visa' };
+                  const { id, tab } = route.params as { id: string; tab?: 'info' | 'personal' | 'visa' };
                   return (
                     <EmployeeDetailScreen
                       key={`${id}-${tab ?? ''}`}
@@ -167,6 +168,7 @@ export default function App() {
                   <LeaveApprovalsScreen onBack={() => navigation.goBack()} focusId={(route.params as { leaveId?: string } | undefined)?.leaveId} />
                 )}
               </Stack.Screen>
+              <Stack.Screen name="Personal">{({ navigation }) => <PersonalInfoScreen me={me} onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Company">

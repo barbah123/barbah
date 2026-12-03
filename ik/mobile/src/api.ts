@@ -286,6 +286,20 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
 
+
+// ── Özlük bilgileri
+export type Education = { id: string; level: string; status: string; school: string; department: string | null; start_year: number | null; end_year: number | null };
+export type EducationInput = Omit<Education, 'id'>;
+export type PersonalProfile = {
+  access: 'full' | 'self' | 'limited';
+  profile: Record<string, string | number | null>;
+  education: Education[];
+  summary: { status: string | null; highest_level: string | null; last_school: string | null; last_department: string | null } | null;
+  completion: { total: number; done: number; percent: number; missing: { key: string; label: string }[] } | null;
+  editable: string[];
+};
+const prof = (eid?: string) => (eid ? `/employees/${eid}` : '/me');
+
 async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = await SecureStore.getItem(TOKEN_KEY);
   const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -374,6 +388,15 @@ const realApi = {
     list: (status?: LeaveStatus) => request<LeaveRequest[]>(`/leaves${q({ status })}`),
     decide: (id: string, decision: 'approve' | 'reject', note?: string) =>
       request<LeaveRequest>(`/leaves/${id}/decide`, { method: 'POST', body: { decision, note } }),
+  },
+  profile: {
+    get: (eid?: string) => request<PersonalProfile>(`${prof(eid)}/profile`),
+    save: (eid: string | undefined, patch: Record<string, unknown>) => request<PersonalProfile>(`${prof(eid)}/profile`, { method: 'PUT', body: patch }),
+    reveal: (eid: string | undefined, field: string) =>
+      request<{ field: string; value: string | null }>(`${prof(eid)}/profile/reveal`, { method: 'POST', body: { field } }).then((r) => r.value),
+    addEducation: (eid: string, e: EducationInput) => request<PersonalProfile>(`/employees/${eid}/education`, { method: 'POST', body: e }),
+    updateEducation: (eid: string, id: string, e: EducationInput) => request<PersonalProfile>(`/employees/${eid}/education/${id}`, { method: 'PUT', body: e }),
+    removeEducation: (eid: string, id: string) => request<PersonalProfile>(`/employees/${eid}/education/${id}`, { method: 'DELETE' }),
   },
   network: () => request<{ ip: string | null }>('/me/network'),
   devices: {

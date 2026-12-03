@@ -216,7 +216,8 @@ bilgisini değiştirebilir; yönetici ekibi için yalnızca iletişim ve acil du
 IBAN (mod-97) ve e-posta/telefon sunucuda doğrulanır. Kimlik no, engel derecesi (KVKK md. 6 özel nitelikli veri), hesap no ve
 IBAN `DOCS_KEY`'den şirkete özel türetilen anahtarla AES-GCM şifreli saklanır (çalışan + alan adına bağlı); ekranda son 4
 hanesi görünür, açılması `profile.reveal` olarak denetime yazılır. Askerlik durumu yalnızca T.C. vatandaşı erkeklerde
-doluluk oranına sayılır.
+doluluk oranına sayılır. Mobilde çalışan "Kişisel bilgilerim"den kendi kaydını, İK/yönetici çalışan
+detayındaki "Kişisel" sekmesinden ekibinin kaydını görür; web paneliyle aynı kurallar ve doğrulamalar geçerlidir.
 
 **Aylık puantaj onayı:** Ayın son günü 17:00'den sonra herkese "puantajını incele" bildirimi, ayın 3'ü
 10:00'dan sonra onaylamayanlara hatırlatma gider. Çalışan "Onaylıyorum" dediğinde ekranda gördüğü kayıtların

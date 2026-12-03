@@ -3,8 +3,9 @@
 import { matchesQuery } from './text';
 import type {
   AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
-  PunchInput, Role, TenantSettings, Today, Workplace,
+  PunchInput, Role, TenantSettings, Today, Workplace, PersonalProfile, EducationInput, Education,
 } from './api';
+import { completion, eduSummary, isEmail, isPhone, mask, normIban, SECRET, validIban, validTCKN } from './personal';
 import { defaultDemoKvkk } from './demoText';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -310,6 +311,66 @@ function meFor(eid: string): Me {
 }
 const me = () => { if (!session) throw fail(401, 'Oturum gerekli'); return session; };
 
+
+// ── Özlük bilgileri (kurgusal örnek değerler)
+type Prof = { plain: Record<string, string | number | null>; secret: Record<string, string | null>; education: Education[]; birth_date: string | null };
+const profiles: Record<string, Prof> = {
+  'e-can': {
+    birth_date: '1996-05-12',
+    plain: { gender: 'erkek', nationality: 'Türkiye', military_status: 'tamamlandi', marital_status: 'bekar', children_count: 0,
+      address_line1: 'Örnek Mah. Deneme Sok. No: 3', city: 'İstanbul', country: 'Türkiye', postal_code: '34000',
+      personal_email: 'can@ornek.test', personal_phone: '+90 500 000 00 03', bank_name: 'Örnek Bank', account_type: 'maas' },
+    secret: { national_id: '12345678950', disability: 'yok', iban: 'TR330006100519786457841326' },
+    education: [{ id: 'ed-1', level: 'lisans', status: 'mezun', school: 'Deneme Teknik Üniversitesi', department: 'Bilgisayar Mühendisliği', start_year: 2014, end_year: 2019 }],
+  },
+};
+const profOf = (eid: string): Prof => (profiles[eid] ??= { plain: {}, secret: {}, education: [], birth_date: null });
+function profAccess(eid: string): PersonalProfile['access'] {
+  const r = emps.find((x) => x.id === me())?.role;
+  if (r === 'admin' || r === 'hr') return 'full';
+  if (eid === me()) return 'self';
+  if (r === 'manager') return 'limited';
+  throw fail(403, 'Bu çalışanın kişisel bilgilerini görme yetkiniz yok');
+}
+const SELF_EDIT = ['address_line1', 'address_line2', 'city', 'country', 'postal_code', 'home_phone', 'personal_email', 'personal_phone',
+  'emergency_name', 'emergency_phone', 'emergency_relation', 'bank_name', 'account_type', 'account_no', 'iban', 'marital_status', 'children_count'];
+function profView(eid: string): PersonalProfile {
+  const access = profAccess(eid);
+  const p = profOf(eid);
+  const e = emps.find((x) => x.id === eid)!;
+  const secrets = Object.fromEntries(SECRET.map((f) => [f, mask(f, p.secret[f])]));
+  if (access === 'limited') {
+    const lim = Object.fromEntries(['personal_email', 'personal_phone', 'emergency_name', 'emergency_phone', 'emergency_relation'].map((k) => [k, p.plain[k] ?? null]));
+    return { access, profile: lim, education: [], summary: null, completion: null, editable: [] };
+  }
+  const profile = { ...p.plain, ...secrets, birth_date: ((e as any).birth_date as string | undefined) ?? p.birth_date };
+  return {
+    access, profile, education: p.education, summary: eduSummary(p.education),
+    completion: completion({ ...profile, hire_date: e.hire_date, phone: e.phone, department: e.department_id, education: p.education }),
+    editable: access === 'full' ? ['*'] : SELF_EDIT,
+  };
+}
+function profSave(eid: string, b: Record<string, unknown>) {
+  const access = profAccess(eid);
+  if (access === 'limited') throw fail(403, 'Kişisel bilgileri düzenleme yetkiniz yok');
+  const bad = access === 'self' ? Object.keys(b).filter((k) => !SELF_EDIT.includes(k)) : [];
+  if (bad.length) throw fail(403, `Bu alanları yalnızca İK değiştirebilir: ${bad.join(', ')}`);
+  const p = profOf(eid);
+  const nat = (b.nationality ?? p.plain.nationality ?? 'Türkiye') as string;
+  if (b.national_id && nat === 'Türkiye' && !validTCKN(String(b.national_id))) throw fail(400, 'T.C. kimlik numarası geçerli değil');
+  if (b.iban && !validIban(String(b.iban))) throw fail(400, 'IBAN geçerli değil (TR ile başlayan 26 karakter)');
+  if (b.personal_email && !isEmail(String(b.personal_email))) throw fail(400, 'Kişisel e-posta geçerli değil');
+  for (const k of ['home_phone', 'personal_phone', 'emergency_phone']) if (b[k] && !isPhone(String(b[k]))) throw fail(400, 'Telefon numarası geçerli değil');
+  for (const [k, v] of Object.entries(b)) {
+    const val = v === '' || v === undefined ? null : k === 'iban' ? normIban(String(v)) : k === 'children_count' && v !== null ? Number(v) : (v as string | null);
+    if (k === 'birth_date') continue;
+    if ((SECRET as readonly string[]).includes(k)) p.secret[k] = val as string | null;
+    else p.plain[k] = val;
+  }
+  return profView(eid);
+}
+const eduEdit = (eid: string) => { if (profAccess(eid) !== 'full') throw fail(403, 'Eğitim bilgisini yalnızca İK düzenleyebilir'); return profOf(eid); };
+
 export function createDemoApi() {
   return {
     auth: {
@@ -410,6 +471,20 @@ export function createDemoApi() {
         r.decided_by_name = name(me());
         return wait(publicLeave(r));
       },
+    },
+    profile: {
+      get: async (eid?: string) => wait(profView(eid ?? me())),
+      save: async (eid: string | undefined, patch: Record<string, unknown>) => wait(profSave(eid ?? me(), patch)),
+      reveal: async (eid: string | undefined, field: string) => {
+        const t = eid ?? me();
+        if (profAccess(t) === 'limited') throw fail(403, 'Yetkiniz yok');
+        return wait(profOf(t).secret[field] ?? null);
+      },
+      addEducation: async (eid: string, e: EducationInput) => { eduEdit(eid).education.unshift({ ...e, id: id() }); return wait(profView(eid)); },
+      updateEducation: async (eid: string, eduId: string, e: EducationInput) => {
+        const p = eduEdit(eid); p.education = p.education.map((x) => (x.id === eduId ? { ...x, ...e } : x)); return wait(profView(eid));
+      },
+      removeEducation: async (eid: string, eduId: string) => { const p = eduEdit(eid); p.education = p.education.filter((x) => x.id !== eduId); return wait(profView(eid)); },
     },
     network: async () => wait({ ip: '85.105.12.34' as string | null }),
     devices: {

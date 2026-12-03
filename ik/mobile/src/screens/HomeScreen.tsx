@@ -5,7 +5,7 @@ import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../s
 import { colors, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
 
-export type Nav = 'Leaves' | 'LeaveApprovals' | 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
+export type Nav = 'Personal' | 'Leaves' | 'LeaveApprovals' | 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
 
 export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: Nav) => void; onNeedConsent: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -188,6 +188,7 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
         <Menu label="Geçmişim" onPress={() => go('History')} />
         <Menu label="Aylık puantajım" onPress={() => go('Timesheet')} />
         <Menu label="İzinlerim" onPress={() => go('Leaves')} />
+        <Menu label="Kişisel bilgilerim" onPress={() => go('Personal')} />
         <Menu label="Vize belgelerim" onPress={() => go('Documents')} />
         {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
         {canApprove && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}

@@ -91,6 +91,24 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
   }
 
   // Şirkete özel KVKK metni; metin değişince sürüm artar ve herkesten yeniden onay istenir.
+  // Denetim kaydı: kim, ne zaman, ne yaptı (en yeni önce, sayfalı)
+  if (path === '/tenant/audit' && request.method === 'GET') {
+    requireRole(c, 'admin', 'hr');
+    const before = Number(url.searchParams.get('before')) || 2 ** 31;
+    const action = url.searchParams.get('action');
+    const args: unknown[] = [c.tid, before];
+    let extra = '';
+    if (action) { extra = ' AND a.action LIKE ?'; args.push(`${action.replace(/[%_]/g, '')}%`); }
+    const { results } = await env.DB.prepare(
+      `SELECT a.id, a.action, a.entity, a.entity_id, a.data, a.created_at,
+              (e.first_name || ' ' || e.last_name) AS user_name
+       FROM audit_log a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN employees e ON e.id = u.employee_id
+       WHERE a.tenant_id = ? AND a.created_at < ?${extra}
+       ORDER BY a.created_at DESC LIMIT 100`
+    ).bind(...args).all<Record<string, any>>();
+    return json(results.map((r) => ({ ...r, data: r.data ? JSON.parse(r.data) : null })));
+  }
+
   if (path === '/tenant/kvkk' && request.method === 'GET') {
     requireRole(c, 'admin', 'hr');
     const t = await env.DB.prepare('SELECT name, kvkk_text, kvkk_version FROM tenants WHERE id = ?').bind(c.tid).first<any>();

@@ -5,6 +5,7 @@ import EmployeeProfile from './pages/EmployeeProfile';
 import LeaveRequest from './pages/LeaveRequest';
 import Employees from './pages/Employees';
 import AddEmployee from './pages/AddEmployee';
+import Settings from './pages/settings/Settings';
 
 export default function App() {
   return (
@@ -15,6 +16,8 @@ export default function App() {
         <Route path="calisanlar/yeni" element={<AddEmployee />} />
         <Route path="calisanlar/:id" element={<EmployeeProfile />} />
         <Route path="izinler" element={<LeaveRequest />} />
+        <Route path="ayarlar" element={<Settings />} />
+        <Route path="ayarlar/:section" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Card, Button, Avatar, Tag, KpiCard, initials } from '../components/ui';
 import { dashboard, currentUser } from '../data/mock';
+import { useEmployees } from '../data/store';
 
 export default function Dashboard() {
   const [done, setDone] = useState({});
+  const nav = useNavigate();
+  const total = useEmployees().length;
+  const kpis = dashboard.kpis.map((k) => (k.label === 'Toplam Çalışan' ? { ...k, value: total } : k));
   const approvals = dashboard.approvals.filter((a) => !done[a.id]);
   const decide = (id) => setDone((d) => ({ ...d, [id]: true }));
 
@@ -16,11 +20,11 @@ export default function Dashboard() {
           <p className="subtitle">Perşembe, 3 Aralık 2026 · Bugün {approvals.length} onay bekliyor</p>
         </div>
         <input className="input search" aria-label="Ara" placeholder="Çalışan, belge veya talep ara…" />
-        <Button primary>+ Çalışan Ekle</Button>
+        <Button primary onClick={() => nav('/calisanlar/yeni')}>+ Çalışan Ekle</Button>
       </header>
 
       <section className="grid-4">
-        {dashboard.kpis.map((k) => <KpiCard key={k.label} {...k} />)}
+        {kpis.map((k) => <KpiCard key={k.label} {...k} />)}
       </section>
 
       <section className="row-wrap">

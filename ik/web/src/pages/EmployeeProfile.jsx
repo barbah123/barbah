@@ -1,15 +1,24 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Card, Button, Avatar, KV, Progress, initials } from '../components/ui';
-import { employees } from '../data/mock';
+import { findEmployee, useEmployees } from '../data/store';
 
 const TABS = ['Kişisel', 'İş Bilgileri', 'İzin', 'Belgeler', 'Zimmet', 'Notlar'];
 const statusLabel = { pending: 'Onay bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' };
 
 export default function EmployeeProfile() {
   const { id } = useParams();
-  const e = employees.find((x) => String(x.id) === id) ?? employees[0];
+  useEmployees();
+  const e = findEmployee(id);
   const [tab, setTab] = useState(0);
+  if (!e) {
+    return (
+      <>
+        <div className="breadcrumb"><Link to="/calisanlar">Çalışanlar</Link></div>
+        <div className="card">Çalışan bulunamadı. <Link to="/calisanlar">Listeye dön</Link></div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -61,12 +70,14 @@ export default function EmployeeProfile() {
                 <KV k="Sözleşme">{e.job.contract}</KV>
               </Card>
               <Card title="Pozisyon Geçmişi">
-                {e.history.map((h) => <KV key={h.range} k={h.range}>{h.title}</KV>)}
+                {e.history.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Pozisyon geçmişi yok.</div>}
+              {e.history.map((h) => <KV key={h.range} k={h.range}>{h.title}</KV>)}
               </Card>
             </>
           )}
           {tab === 2 && (
             <Card title="İzin Geçmişi" action={<Link to="/izinler" className="btn btn--primary">+ İzin Talebi</Link>}>
+              {e.leaves.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Kayıtlı izin yok.</div>}
               {e.leaves.map((l) => (
                 <KV key={l.range} k={l.range}>
                   {l.type} · {l.days} · <span style={{ color: l.status === 'pending' ? 'var(--color-warn-text)' : 'inherit' }}>{statusLabel[l.status]}</span>
@@ -76,16 +87,19 @@ export default function EmployeeProfile() {
           )}
           {tab === 3 && (
             <Card title="Belgeler" action={<Button>Yükle</Button>}>
+              {e.documents.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz belge yüklenmedi.</div>}
               {e.documents.map((d) => <KV key={d.name} k={d.name}>{d.meta}</KV>)}
             </Card>
           )}
           {tab === 4 && (
             <Card title="Zimmetli Eşyalar">
+              {e.assets.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Zimmetli eşya yok.</div>}
               {e.assets.map((a) => <KV key={a.name} k={a.name}>{a.meta}</KV>)}
             </Card>
           )}
           {tab === 5 && (
             <Card title="Notlar">
+              {e.notes.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz not yok.</div>}
               {e.notes.map((n) => <KV key={n.who} k={n.who}>{n.text}</KV>)}
             </Card>
           )}
@@ -100,7 +114,7 @@ export default function EmployeeProfile() {
             <div className="muted small">Yöneticisi</div>
             <div style={{ fontWeight: 500, margin: '2px 0 10px' }}>{e.manager}</div>
             <div className="muted small">Ekip arkadaşları</div>
-            <div style={{ marginTop: 2 }}>{e.team.join(', ')}</div>
+            <div style={{ marginTop: 2 }}>{e.team.length ? e.team.join(', ') : '—'}</div>
           </Card>
         </aside>
       </section>

@@ -2,10 +2,30 @@
 
 export const currentUser = { name: 'Barbah', role: 'Yönetici' };
 
+// Profil sayfasında henüz girilmemiş alanlar için boş değerler.
+const blank = {
+  office: 'İstanbul Ofis', birthDate: '—', phone: '—', address: '—',
+  emergency: { name: '—', relation: '—', phone: '—' },
+  history: [], leaves: [], documents: [], assets: [], notes: [], team: [],
+  leaveBalance: { annual: { used: 0, total: 14 }, excuse: { used: 0, total: 3 } },
+};
+const person = (p) => ({
+  ...blank, ...p,
+  job: { workType: 'Tam zamanlı', contract: 'Belirsiz süreli', ...p.job },
+});
+
+export const departments = ['Yönetim', 'Ürün', 'Yazılım', 'Satış', 'İK'];
+export const roleLabels = { admin: 'Yönetici', hr: 'İK', manager: 'Müdür', employee: 'Çalışan' };
+
 export const employees = [
-  {
+  person({
+    id: 0, name: 'Barbah Yönetici', title: 'Genel Müdür', department: 'Yönetim', sicil: '00001', manager: '—',
+    email: 'barbah@arita.com.tr', role: 'admin', status: 'active', startISO: '2019-02-01',
+    job: { startDate: '1 Şubat 2019', tenure: '7 yıl 10 ay' }, team: ['Ayşe Çelik', 'Selin Arslan'],
+  }),
+  { role: 'manager', status: 'active', startISO: '2022-03-14', ...{
     id: 1, name: 'Ayşe Çelik', title: 'Ürün Yöneticisi', department: 'Ürün', office: 'İstanbul Ofis',
-    sicil: '00123', manager: 'Barbah', birthDate: '6 Aralık 1994', email: 'ayse.celik@arita.com.tr',
+    sicil: '00123', manager: 'Barbah Yönetici', birthDate: '6 Aralık 1994', email: 'ayse.celik@arita.com.tr',
     phone: '+90 5xx xxx xx xx', address: 'Kadıköy, İstanbul',
     emergency: { name: 'Murat Çelik', relation: 'Eş', phone: '+90 5xx xxx xx xx' },
     job: { startDate: '14 Mart 2022', tenure: '4 yıl 8 ay', workType: 'Tam zamanlı · Hibrit', contract: 'Belirsiz süreli' },
@@ -35,12 +55,42 @@ export const employees = [
       { who: 'İK · 15 Eki', text: 'Yıllık performans görüşmesi tamamlandı.' },
     ],
     team: ['Can Öztürk', 'Elif Kaya', 'Mert Demir'],
-  },
+  } },
+  person({
+    id: 2, name: 'Can Öztürk', title: 'Yazılım Geliştirici', department: 'Yazılım', sicil: '00141', manager: 'Ayşe Çelik',
+    email: 'can@arita.com.tr', role: 'employee', status: 'active', startISO: '2026-10-01',
+    job: { startDate: '1 Ekim 2026', tenure: '2 ay' }, notes: [{ who: 'İK · 1 Eki', text: 'Deneme süresi 8 Aralık\'ta bitiyor.' }],
+  }),
+  person({
+    id: 3, name: 'Elif Kaya', title: 'Yazılım Geliştirici', department: 'Yazılım', sicil: '00117', manager: 'Ayşe Çelik',
+    email: 'elif@arita.com.tr', role: 'employee', status: 'active', startISO: '2023-06-05',
+    job: { startDate: '5 Haziran 2023', tenure: '3 yıl 6 ay' }, leaveBalance: { annual: { used: 9, total: 14 }, excuse: { used: 0, total: 3 } },
+  }),
+  person({
+    id: 4, name: 'Mert Demir', title: 'Satış Uzmanı', department: 'Satış', sicil: '00128', manager: 'Ayşe Çelik',
+    email: 'mert@arita.com.tr', role: 'employee', status: 'active', startISO: '2024-01-15',
+    job: { startDate: '15 Ocak 2024', tenure: '2 yıl 10 ay' },
+  }),
+  person({
+    id: 5, name: 'Zeynep Tekin', title: 'Satış Uzmanı', department: 'Satış', sicil: '00145', manager: 'Mert Demir',
+    email: 'zeynep@arita.com.tr', role: 'employee', status: 'invited', startISO: '2026-11-10',
+    job: { startDate: '10 Kasım 2026', tenure: '3 hafta' },
+  }),
+  person({
+    id: 6, name: 'Selin Arslan', title: 'İK Uzmanı', department: 'İK', sicil: '00098', manager: 'Barbah Yönetici',
+    email: 'selin@arita.com.tr', role: 'hr', status: 'active', startISO: '2021-09-01',
+    job: { startDate: '1 Eylül 2021', tenure: '5 yıl 3 ay' },
+  }),
+  person({
+    id: 7, name: 'Burak Yıldız', title: 'Saha Satış Temsilcisi', department: 'Satış', sicil: '00133', manager: 'Mert Demir',
+    office: 'Ankara Şube', email: 'burak@arita.com.tr', role: 'employee', status: 'active', startISO: '2025-04-07',
+    job: { startDate: '7 Nisan 2025', tenure: '1 yıl 8 ay' },
+  }),
 ];
 
 export const dashboard = {
   kpis: [
-    { label: 'Toplam Çalışan', value: 48, hint: '+2 bu ay', hintOk: true },
+    { label: 'Toplam Çalışan', value: 8, hint: '+2 bu ay', hintOk: true },
     { label: 'Bugün İzinli', value: 4, hint: '2 yıllık, 2 rapor' },
     { label: 'Bekleyen Onay', value: 3, hint: 'İzin ve masraf', warn: true },
     { label: 'Bu Ay Doğum Günü', value: 5, hint: 'Sıradaki: 6 Aralık' },

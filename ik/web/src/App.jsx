@@ -3,13 +3,16 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import EmployeeProfile from './pages/EmployeeProfile';
 import LeaveRequest from './pages/LeaveRequest';
+import Employees from './pages/Employees';
+import AddEmployee from './pages/AddEmployee';
 
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="calisanlar" element={<Navigate to="/calisanlar/1" replace />} />
+        <Route path="calisanlar" element={<Employees />} />
+        <Route path="calisanlar/yeni" element={<AddEmployee />} />
         <Route path="calisanlar/:id" element={<EmployeeProfile />} />
         <Route path="izinler" element={<LeaveRequest />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -60,7 +60,7 @@ export async function approversOf(
   env: Env,
   tenantId: string,
   employeeId: string,
-  action: 'review' | 'devices' = 'review'
+  action: 'review' | 'devices' | 'leaves' = 'review'
 ): Promise<string[]> {
   const emp = await env.DB.prepare(
     `SELECT e.manager_id, t.permissions,

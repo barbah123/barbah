@@ -26,11 +26,13 @@ export interface DayLike {
   date: string; kind: string; holiday_name?: string | null;
   first_in: number | null; last_out: number | null; worked_seconds: number;
   late_minutes: number; missing_out: boolean; flagged: number;
+  leave?: { code: string; name: string; half?: boolean } | null;
 }
 
 export interface MonthTotals {
   workdays: number; days_present: number; days_absent: number; worked_seconds: number;
   late_days: number; late_minutes: number; missing_out: number; flagged: number;
+  days_leave: number;
 }
 
 export function totalsOf(days: DayLike[], today: string): MonthTotals {
@@ -39,12 +41,13 @@ export function totalsOf(days: DayLike[], today: string): MonthTotals {
   return {
     workdays: working.length,
     days_present: ds.filter((d) => d.first_in).length,
-    days_absent: working.filter((d) => !d.first_in && !d.flagged).length,
+    days_absent: working.filter((d) => !d.first_in && !d.flagged && !d.leave).length,
     worked_seconds: ds.reduce((a, d) => a + d.worked_seconds, 0),
     late_days: ds.filter((d) => d.late_minutes > 0).length,
     late_minutes: ds.reduce((a, d) => a + d.late_minutes, 0),
     missing_out: ds.filter((d) => d.missing_out).length,
     flagged: ds.reduce((a, d) => a + d.flagged, 0),
+    days_leave: working.filter((d) => d.leave && !d.first_in).length,
   };
 }
 
@@ -55,9 +58,19 @@ export function snapshotOf(employeeId: string, month: string, days: DayLike[]) {
     v: 1,
     employee_id: employeeId,
     month,
-    days: ds.map((d) => [d.date, d.kind, d.first_in, d.last_out, d.worked_seconds, d.late_minutes, d.missing_out ? 1 : 0, d.flagged]),
-    totals: totalsOf(ds, '9999-12-31'),
+    // İzin bilgisi yalnızca varsa eklenir: izinsiz aylarda iz, izin modülünden önceki onaylarla aynı kalır
+    days: ds.map((d) => {
+      const t: unknown[] = [d.date, d.kind, d.first_in, d.last_out, d.worked_seconds, d.late_minutes, d.missing_out ? 1 : 0, d.flagged];
+      if (d.leave) t.push(d.leave.code);
+      return t;
+    }),
+    totals: legacyTotals(totalsOf(ds, '9999-12-31')),
   };
+}
+
+function legacyTotals(t: MonthTotals): Partial<MonthTotals> {
+  const { days_leave, ...rest } = t;
+  return days_leave ? t : rest;
 }
 
 export async function sha256hex(text: string): Promise<string> {

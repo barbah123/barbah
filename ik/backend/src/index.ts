@@ -3,6 +3,7 @@ import { authRoutes } from './routes/auth.ts';
 import { departmentRoutes } from './routes/departments.ts';
 import { deviceRoutes } from './routes/devices.ts';
 import { documentRoutes } from './routes/documents.ts';
+import { leaveRoutes } from './routes/leaves.ts';
 import { timesheetRoutes } from './routes/timesheets.ts';
 import { employeeRoutes } from './routes/employees.ts';
 import { legalRoutes } from './routes/legal.ts';
@@ -40,6 +41,7 @@ const ROUTES: [string, Handler][] = [
   ['/devices', deviceRoutes],
   ['/attendance', attendanceRoutes],
   ['/reports', reportRoutes],
+  ['/leaves', leaveRoutes],
   ['/platform', platformRoutes],
   ['/legal', legalRoutes],
 ];
@@ -58,6 +60,9 @@ export default {
       }
       if (path === '/documents/file' || path.startsWith('/me/documents') || /^\/employees\/[^/]+\/documents(\/|$)/.test(path)) {
         return await documentRoutes(request, env, path);
+      }
+      if (path.startsWith('/me/leaves') || /^\/employees\/[^/]+\/leave/.test(path)) {
+        return await leaveRoutes(request, env, path, ctx);
       }
       if (path.startsWith('/me/timesheet') || /^\/employees\/[^/]+\/timesheet(\/|$)/.test(path)) {
         return await timesheetRoutes(request, env, path, ctx);

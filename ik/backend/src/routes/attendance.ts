@@ -1,3 +1,4 @@
+import { approvedLeaves } from './leaves.ts';
 import type { Env } from '../index.ts';
 import { audit, authenticate, canSeeEmployee, clientIp, requireRole, visibleEmployeeIds, type Ctx } from '../lib/context.ts';
 import { can, requirePerm } from '../lib/permissions.ts';
@@ -66,6 +67,13 @@ export async function timesheet(env: Env, tid: string, employeeIds: string[], fr
     for (const r of results) (byEmp.get(r.employee_id) ?? byEmp.set(r.employee_id, []).get(r.employee_id)!).push(r);
   }
   const now = Math.floor(Date.now() / 1000);
+  // Onaylı izinler: izinli gün "gelmedi" sayılmaz
+  const leaves = new Map<string, Awaited<ReturnType<typeof approvedLeaves>>>();
+  for (let i = 0; i < employeeIds.length; i += 50) {
+    for (const l of await approvedLeaves(env, tid, from, to, employeeIds.slice(i, i + 50))) {
+      (leaves.get(l.employee_id) ?? leaves.set(l.employee_id, []).get(l.employee_id)!).push(l);
+    }
+  }
   const out = new Map<string, any[]>();
   for (const eid of employeeIds) {
     const evs = byEmp.get(eid) ?? [];
@@ -74,6 +82,9 @@ export async function timesheet(env: Env, tid: string, employeeIds: string[], fr
       const [s, e] = dayRange(d, cal.timezone);
       const mine = evs.filter((r) => r.ts >= s && r.ts < e);
       const row: any = buildDay(d, mine, cal, now);
+      const working = row.kind === 'workday' || row.kind === 'half_day';
+      const l = leaves.get(eid)?.find((x) => x.start_date <= d && x.end_date >= d && (working || x.counting === 'calendar'));
+      if (l) row.leave = { code: l.code, name: l.name, paid: !!l.paid, half: !!l.half_day };
       if (withEvents) row.events = mine.map(present);
       days.push(row);
     }
@@ -215,7 +226,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       const { events, ...d } = days.get(emp.id)![0];
       return {
         ...emp, ...d,
-        state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi',
+        state: d.open ? 'iceride' : d.first_in ? 'cikti' : d.leave ? 'izinli' : 'gelmedi',
         // Panelde satır açılınca gösterilen hareketler (konum/IP gibi ayrıntılar olmadan)
         events: (events as any[]).map((e) => ({ id: e.id, type: e.type, ts: e.ts, status: e.status, source: e.source, reason_labels: e.reason_labels })),
       };
@@ -231,7 +242,8 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
         employees: rows.length,
         present: rows.filter((r) => r.first_in).length,
         inside: rows.filter((r) => r.open).length,
-        absent: workday ? rows.filter((r) => !r.first_in && !r.flagged).length : 0,
+        absent: workday ? rows.filter((r) => !r.first_in && !r.flagged && !r.leave).length : 0,
+        leave: rows.filter((r) => r.leave && !r.first_in).length,
         late: rows.filter((r) => r.late_minutes > 0).length,
         flagged: rows.reduce((a, r) => a + r.flagged, 0),
       },

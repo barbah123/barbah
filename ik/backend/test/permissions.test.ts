@@ -6,9 +6,9 @@ import { daysBetween, dueExpiryNotice, expiryText } from '../src/lib/visa.ts';
 const perms = (o: Partial<typeof DEFAULT_PERMISSIONS> = {}) => ({ ...DEFAULT_PERMISSIONS, ...o });
 
 test('varsayılan yetkiler', () => {
-  assert.deepEqual(allowedActions({ role: 'admin', perms: perms() }), ['review', 'devices', 'report', 'employees', 'visa', 'settings']);
-  assert.deepEqual(allowedActions({ role: 'hr', perms: perms() }), ['review', 'devices', 'report', 'employees', 'visa', 'settings']);
-  assert.deepEqual(allowedActions({ role: 'manager', perms: perms() }), ['review', 'devices']);
+  assert.deepEqual(allowedActions({ role: 'admin', perms: perms() }), ['review', 'devices', 'report', 'employees', 'visa', 'settings', 'leaves']);
+  assert.deepEqual(allowedActions({ role: 'hr', perms: perms() }), ['review', 'devices', 'report', 'employees', 'visa', 'settings', 'leaves']);
+  assert.deepEqual(allowedActions({ role: 'manager', perms: perms() }), ['review', 'devices', 'leaves']);
   assert.deepEqual(allowedActions({ role: 'employee', perms: perms() }), []);
 });
 

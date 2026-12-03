@@ -4,6 +4,7 @@
 //  3) Eski rate-limit kayıtlarının temizliği
 //  4) Vize bitiş uyarıları (N gün kala + süresi dolunca, belge başına bir kez)
 //  5) Aylık puantaj onayı: ay sonu bildirimi + 3'ünde hatırlatma
+// Onaylı (tam gün) izindeki çalışana sabah/akşam hatırlatması gitmez.
 import { deleteDocs } from './docs.ts';
 import type { Env } from '../index.ts';
 import { loadCalendar } from './timesheet.ts';
@@ -67,7 +68,7 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
   for (const { id } of dead) {
     await deleteDocs(env, 'tenant_id = ?', id);
     await env.DB.batch(
-      ['attendance_events', 'timesheet_signoffs', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
+      ['attendance_events', 'timesheet_signoffs', 'leave_requests', 'leave_adjustments', 'leave_types', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
         'deletion_requests', 'audit_log', 'users', 'employees', 'workplaces', 'departments', 'subscriptions']
         .map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE tenant_id = ?`).bind(id))
         .concat(env.DB.prepare('DELETE FROM tenants WHERE id = ?').bind(id))
@@ -101,9 +102,11 @@ async function sendReminder(env: Env, tid: string, tz: string, date: string, kin
      JOIN users u ON u.employee_id = e.id AND u.active = 1
      JOIN push_tokens p ON p.employee_id = e.id
      WHERE e.tenant_id = ? AND e.status = 'active' AND ${audienceSql}
+       AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.employee_id = e.id AND l.status = 'approved'
+         AND l.start_date <= ? AND l.end_date >= ? AND l.half_day = 0)
        AND NOT EXISTS (SELECT 1 FROM reminder_log r WHERE r.employee_id = e.id AND r.kind = ? AND r.date = ?)`
   )
-    .bind(tid, start, kind, date)
+    .bind(tid, start, date, date, kind, date)
     .all<{ employee_id: string; token: string }>();
   if (!results.length) return 0;
 

@@ -1,6 +1,6 @@
 // Aylık puantaj: JSON özet + Excel uyumlu CSV (UTF-8 BOM, ';' ayraç — Türkçe Excel varsayılanı).
 import type { Env } from '../index.ts';
-import { authenticate, requireRole, type Ctx } from '../lib/context.ts';
+import { authenticate, requireRole, visibleEmployeeIds, type Ctx } from '../lib/context.ts';
 import { localClock } from '../lib/calendar.ts';
 import { can, requirePerm } from '../lib/permissions.ts';
 import { HttpError, corsHeaders, json, readJson } from '../lib/http.ts';
@@ -8,6 +8,10 @@ import { signJWT, verifyJWT, type Claims } from '../lib/jwt.ts';
 import { isDue, monthRange, sha256hex, snapshotOf, statusOf, STATUS_TR, totalsOf, type SignoffStatus } from '../lib/signoff.ts';
 import { latestSignoffs } from './timesheets.ts';
 import { scopedEmployees, timesheet } from './attendance.ts';
+import { leaveSums, leaveTypes, tenantToday } from './leaves.ts';
+import { balanceOf, countDays } from '../lib/leave.ts';
+import { loadCalendar } from '../lib/timesheet.ts';
+import { isDate } from '../lib/time.ts';
 
 const KIND_TR: Record<string, string> = { workday: 'İş günü', half_day: 'Yarım gün', weekend: 'Hafta sonu', holiday: 'Resmi tatil' };
 const DOW_TR = ['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -76,7 +80,7 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
       for (const d of [...days.get(e.id)!].reverse()) {
         if (d.date > today) continue; // gelecek günler puantaja yazılmaz
         const working = d.kind === 'workday' || d.kind === 'half_day';
-        const state = d.first_in ? (d.missing_out ? 'Çıkış eksik' : d.open ? 'İçeride' : 'Geldi') : working ? 'Gelmedi' : '';
+        const state = d.first_in ? (d.missing_out ? 'Çıkış eksik' : d.open ? 'İçeride' : 'Geldi') : d.leave ? `İzinli (${d.leave.name})` : working ? 'Gelmedi' : '';
         lines.push([
           `${e.first_name} ${e.last_name}`, e.department_name, e.title, d.date,
           DOW_TR[new Date(`${d.date}T12:00:00Z`).getUTCDay() || 7], KIND_TR[d.kind], d.holiday_name,
@@ -115,6 +119,80 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
       month, from, to, today,
       due: isDue(month, today),
       rows: emps.map((e) => ({ ...e, ...totalsOf(days.get(e.id)!, today), signoff: signoff.get(e.id) })),
+    });
+  }
+
+  // Çalışan raporu: tüm künye alanları (pasifler dahil), görünür çalışanlarla sınırlı
+  if (path === '/reports/employees' && request.method === 'GET') {
+    const visible = await visibleEmployeeIds(c, env);
+    const scope = visible === 'all' ? '' : `AND e.id IN (${visible.map(() => '?').join(',')})`;
+    const { results } = await env.DB.prepare(
+      `SELECT e.id, e.first_name, e.last_name, e.email, e.phone, e.title, e.status, e.hire_date, e.birth_date,
+              e.employment_type, e.contract_end_date, e.work_mode, e.termination_date, e.termination_reason,
+              d.name AS department_name, w.name AS workplace_name,
+              (m.first_name || ' ' || m.last_name) AS manager_name, u.role, u.id IS NOT NULL AS has_account
+       FROM employees e
+       LEFT JOIN departments d ON d.id = e.department_id
+       LEFT JOIN workplaces w ON w.id = e.workplace_id
+       LEFT JOIN employees m ON m.id = e.manager_id
+       LEFT JOIN users u ON u.employee_id = e.id
+       WHERE e.tenant_id = ? ${scope} ORDER BY e.first_name, e.last_name`
+    ).bind(c.tid, ...(visible === 'all' ? [] : visible)).all<Record<string, any>>();
+    const today = await tenantToday(env, c.tid);
+    const sums = await leaveSums(env, c.tid);
+    return json({
+      today,
+      rows: results.map((e) => ({
+        ...e,
+        annual_remaining: balanceOf(e as any, today, sums.get(e.id) ?? { used: 0, pending: 0, adjustments: 0 }).remaining,
+      })),
+    });
+  }
+
+  // İzin kullanım raporu: tarih aralığıyla kesişen talepler + çalışan/tür bazında aralık içindeki gün toplamı
+  if (path === '/reports/leaves' && request.method === 'GET') {
+    const from = url.searchParams.get('from') ?? '', to = url.searchParams.get('to') ?? '';
+    if (!isDate(from) || !isDate(to) || to < from) throw new HttpError(400, 'from / to YYYY-AA-GG olmalı');
+    if ((Date.parse(to) - Date.parse(from)) / 86400000 > 731) throw new HttpError(400, 'En fazla iki yıllık aralık seçilebilir');
+    const visible = await visibleEmployeeIds(c, env);
+    const scope = visible === 'all' ? '' : `AND r.employee_id IN (${visible.map(() => '?').join(',')})`;
+    const { results } = await env.DB.prepare(
+      `SELECT r.id, r.employee_id, r.start_date, r.end_date, r.half_day, r.days, r.status, r.note, r.created_at, r.decided_at, r.decision_note,
+              t.id AS type_id, t.code AS type_code, t.name AS type_name, t.paid, t.counting,
+              e.first_name, e.last_name, e.title, d.name AS department_name,
+              (de.first_name || ' ' || de.last_name) AS decided_by_name
+       FROM leave_requests r JOIN leave_types t ON t.id = r.type_id JOIN employees e ON e.id = r.employee_id
+       LEFT JOIN departments d ON d.id = e.department_id
+       LEFT JOIN users du ON du.id = r.decided_by LEFT JOIN employees de ON de.id = du.employee_id
+       WHERE r.tenant_id = ? AND r.status IN ('approved','pending') AND r.start_date <= ? AND r.end_date >= ? ${scope}
+       ORDER BY r.start_date`
+    ).bind(c.tid, to, from, ...(visible === 'all' ? [] : visible)).all<Record<string, any>>();
+    // Aralık dışına taşan izinlerde yalnızca aralık içindeki günler sayılır
+    const cal = await loadCalendar(env, c.tid, from, to);
+    for (const r of results) {
+      const a = r.start_date < from ? from : r.start_date, b = r.end_date > to ? to : r.end_date;
+      r.days_in_range = a === r.start_date && b === r.end_date ? r.days : countDays(a, b, cal, r.counting, !!r.half_day);
+    }
+    return json({ from, to, types: await leaveTypes(env, c.tid), rows: results });
+  }
+
+  // İzin bakiye raporu: yasal hak, kullanılan, bekleyen, kalan, bir sonraki hak ediş
+  if (path === '/reports/leave-balances' && request.method === 'GET') {
+    const emps = await scopedEmployees(env, c);
+    const ids = emps.map((e) => e.id);
+    const extra = new Map<string, { hire_date: string | null; birth_date: string | null }>();
+    for (let i = 0; i < ids.length; i += 50) {
+      const part = ids.slice(i, i + 50);
+      const { results } = await env.DB.prepare(
+        `SELECT id, hire_date, birth_date FROM employees WHERE id IN (${part.map(() => '?').join(',')})`
+      ).bind(...part).all<{ id: string; hire_date: string | null; birth_date: string | null }>();
+      for (const r of results) extra.set(r.id, r);
+    }
+    const today = await tenantToday(env, c.tid);
+    const sums = await leaveSums(env, c.tid);
+    return json({
+      today,
+      rows: emps.map((e) => ({ ...e, ...balanceOf(extra.get(e.id)!, today, sums.get(e.id) ?? { used: 0, pending: 0, adjustments: 0 }) })),
     });
   }
 

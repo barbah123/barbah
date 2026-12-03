@@ -11,12 +11,13 @@ export const DEFAULT_PERMISSIONS = {
   'manager.report': false,     // puantajı Excel olarak indirir
   'manager.employees': false,  // ekibine çalışan ekler, düzenler, davet kodu üretir
   'manager.visa': false,       // ekibine vize belgesi yükler / siler
+  'manager.leaves': true,      // ekibinin izin taleplerini onaylar / reddeder
   'hr.settings': true,         // İK şirket ayarlarını değiştirir
 };
 export type PermKey = keyof typeof DEFAULT_PERMISSIONS;
 export type Permissions = Record<PermKey, boolean>;
-export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings';
-export const ACTIONS: Action[] = ['review', 'devices', 'report', 'employees', 'visa', 'settings'];
+export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings' | 'leaves';
+export const ACTIONS: Action[] = ['review', 'devices', 'report', 'employees', 'visa', 'settings', 'leaves'];
 
 export function parsePermissions(raw: string | null | undefined): Permissions {
   let o: Record<string, unknown> = {};

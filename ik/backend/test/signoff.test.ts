@@ -30,7 +30,7 @@ test('toplamlar: gelecek günler ve onay bekleyen sayılmaz', () => {
     day('2026-12-05', { kind: 'weekend' }),
     day('2026-12-07'),                                 // gelecek
   ], '2026-12-06');
-  assert.deepEqual(t, { workdays: 3, days_present: 1, days_absent: 1, worked_seconds: 32400, late_days: 1, late_minutes: 12, missing_out: 0, flagged: 1 });
+  assert.deepEqual(t, { workdays: 3, days_present: 1, days_absent: 1, worked_seconds: 32400, late_days: 1, late_minutes: 12, missing_out: 0, flagged: 1, days_leave: 0 });
 });
 
 test('parmak izi: aynı veri aynı iz, değişen veri farklı iz', async () => {

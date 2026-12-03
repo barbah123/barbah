@@ -10,9 +10,9 @@ import { matchesQuery } from '../lib/text.ts';
 // Çalışanın düzenlenebilir alanları
 const FIELDS = [
   'first_name', 'last_name', 'email', 'phone', 'department_id', 'title', 'manager_id', 'workplace_id',
-  'hire_date', 'employment_type', 'contract_end_date', 'work_mode',
+  'hire_date', 'employment_type', 'contract_end_date', 'work_mode', 'birth_date',
 ] as const;
-const DATE_FIELDS = new Set(['hire_date', 'contract_end_date']);
+const DATE_FIELDS = new Set(['hire_date', 'contract_end_date', 'birth_date']);
 const ROLES: Role[] = ['admin', 'hr', 'manager', 'employee'];
 
 // Herkesin görebileceği (rehber) alanlar

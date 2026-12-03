@@ -2,7 +2,7 @@
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
 import { matchesQuery } from './text';
 import type {
-  AttendanceEvent, Daily, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  AttendanceEvent, Daily, MonthSheet, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
   PunchInput, Role, TenantSettings, Today, Workplace,
 } from './api';
 import { defaultDemoKvkk } from './demoText';
@@ -73,7 +73,7 @@ const ev = (employee_id: string, type: 'in' | 'out', ts: number, extra: Partial<
 const events: AttendanceEvent[] = [];
 const today = iso(new Date());
 const minNow = new Date().getHours() * 60 + new Date().getMinutes();
-for (let i = 30; i >= 0; i--) {
+for (let i = 45; i >= 0; i--) {
   const d = new Date();
   d.setDate(d.getDate() - i);
   if (d.getDay() === 0 || d.getDay() === 6) continue;
@@ -127,6 +127,40 @@ function buildDay(eid: string, date: string, withEvents: boolean): Day {
     first_in: first, last_out: last, worked_seconds: worked, open: ongoing,
     missing_out: open !== null && !ongoing, flagged: mine.filter((x) => x.status === 'flagged').length,
     events: withEvents ? mine : [],
+  };
+}
+
+// Aylık puantaj onayları (önizleme: bellekte)
+const signoffs: (Signoff & { eid: string; month: string })[] = [];
+const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function monthSheet(eid: string, month: string): MonthSheet {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  const days = Array.from({ length: last }, (_, i) => {
+    const date = `${month}-${String(i + 1).padStart(2, '0')}`;
+    const { open: _o, events: evs, ...d } = buildDay(eid, date, true);
+    return { ...d, future: date > today, events: evs.map((e) => ({ id: e.id, type: e.type, ts: e.ts, status: e.status, source: e.source, reason_labels: e.reason_labels })) };
+  });
+  const past = days.filter((d) => !d.future);
+  const working = past.filter((d) => d.kind === 'workday' || d.kind === 'half_day');
+  const hash = String(days.reduce((h, d) => (h * 31 + (d.first_in ?? 0) + (d.last_out ?? 0) + d.flagged) % 1e12, 7));
+  const mine = signoffs.filter((x) => x.eid === eid && x.month === month).reverse();
+  const latest = mine[0] ?? null;
+  const due = today >= `${month}-${String(last).padStart(2, '0')}`;
+  const status: SignoffStatus = !latest ? (due ? 'pending' : 'not_due')
+    : latest.decision === 'approved' ? (latest.hash === hash ? 'approved' : 'changed')
+    : latest.hash !== hash || latest.resolved_at ? 'answered' : 'disputed';
+  return {
+    month, month_name: `${MONTHS_TR[m - 1]} ${y}`, from: `${month}-01`, to: `${month}-${last}`, today, due, hash, status,
+    signoff: latest, history: mine,
+    totals: {
+      workdays: working.length, days_present: past.filter((d) => d.first_in).length,
+      days_absent: working.filter((d) => !d.first_in && !d.flagged).length,
+      worked_seconds: past.reduce((a, d) => a + d.worked_seconds, 0),
+      late_days: past.filter((d) => d.late_minutes > 0).length, late_minutes: past.reduce((a, d) => a + d.late_minutes, 0),
+      missing_out: past.filter((d) => d.missing_out).length, flagged: past.reduce((a, d) => a + d.flagged, 0),
+    },
+    days,
   };
 }
 
@@ -213,6 +247,20 @@ export function createDemoApi() {
     },
     reports: {
       link: async (_m: string): Promise<{ url: string }> => { throw fail(400, 'Önizlemede Excel indirme kapalı'); },
+    },
+    timesheet: {
+      mine: async (month?: string) => wait(monthSheet(me(), month ?? today.slice(0, 7))),
+      async sign(b: { month: string; decision: 'approve' | 'dispute'; hash: string; note?: string }) {
+        const sheet = monthSheet(me(), b.month);
+        if (!sheet.due) throw fail(409, `${sheet.month_name} henüz bitmedi; ayın son gününden itibaren onaylanabilir`);
+        if (b.hash !== sheet.hash) throw fail(409, 'Kayıtlar siz incelerken değişti. Lütfen sayfayı yenileyip tekrar kontrol edin.');
+        if (b.decision === 'dispute' && (b.note ?? '').trim().length < 5) throw fail(400, 'İtiraz için neyin yanlış olduğunu kısaca yazın');
+        signoffs.push({
+          eid: me(), month: b.month, id: id(), decision: b.decision === 'approve' ? 'approved' : 'disputed', note: b.note?.trim() || null,
+          hash: sheet.hash, created_at: nowS(), ip: '85.105.12.34', user_agent: 'Rita demo', resolved_at: null, resolution_note: null, resolved_by_name: null,
+        });
+        return wait(monthSheet(me(), b.month));
+      },
     },
     network: async () => wait({ ip: '85.105.12.34' as string | null }),
     devices: {

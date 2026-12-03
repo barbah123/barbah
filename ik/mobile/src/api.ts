@@ -112,6 +112,39 @@ export interface Day {
   events: AttendanceEvent[];
 }
 
+export type SignoffStatus = 'not_due' | 'pending' | 'approved' | 'disputed' | 'changed' | 'answered';
+export interface Signoff {
+  id: string;
+  decision: 'approved' | 'disputed';
+  note: string | null;
+  hash: string;
+  created_at: number;
+  ip: string | null;
+  user_agent: string | null;
+  resolved_at: number | null;
+  resolution_note: string | null;
+  resolved_by_name: string | null;
+}
+export interface MonthTotals {
+  workdays: number; days_present: number; days_absent: number; worked_seconds: number;
+  late_days: number; late_minutes: number; missing_out: number; flagged: number;
+}
+/** Aylık puantaj: çalışan ay sonunda inceleyip onaylar ya da itiraz eder */
+export interface MonthSheet {
+  month: string;
+  month_name: string;
+  from: string;
+  to: string;
+  today: string;
+  due: boolean;
+  hash: string;
+  status: SignoffStatus;
+  signoff: Signoff | null;
+  history?: Signoff[];
+  totals: MonthTotals;
+  days: (Omit<Day, 'open' | 'events'> & { future: boolean; events: Pick<AttendanceEvent, 'id' | 'type' | 'ts' | 'status' | 'source' | 'reason_labels'>[] })[];
+}
+
 export interface Today extends Day {
   next_action: 'in' | 'out';
   open_since: number | null;
@@ -303,6 +336,11 @@ const realApi = {
   },
   reports: {
     link: (month: string) => request<{ url: string }>('/reports/link', { method: 'POST', body: { month } }),
+  },
+  timesheet: {
+    mine: (month?: string) => request<MonthSheet>(`/me/timesheet${q({ month })}`),
+    sign: (b: { month: string; decision: 'approve' | 'dispute'; hash: string; note?: string }) =>
+      request<MonthSheet>('/me/timesheet/sign', { method: 'POST', body: b }),
   },
   network: () => request<{ ip: string | null }>('/me/network'),
   devices: {

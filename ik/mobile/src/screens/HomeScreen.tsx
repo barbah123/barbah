@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { api, AttendanceEvent, Me, Today, can } from '../api';
+import { api, AttendanceEvent, Me, MonthSheet, Today, can } from '../api';
 import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../signals';
 import { colors, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
 
-export type Nav = 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
+export type Nav = 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
 
 export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: Nav) => void; onNeedConsent: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -17,6 +17,18 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
   const [last, setLast] = useState<AttendanceEvent | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);
   const [, tick] = useState(0);
+  // Onay bekleyen aylık puantaj (geçen ay ya da ayın son günüyse bu ay)
+  const [sheetDue, setSheetDue] = useState<MonthSheet | null>(null);
+  useEffect(() => {
+    (async () => {
+      const cur = await api.timesheet.mine();
+      const d = new Date(); d.setDate(0);
+      const prevKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const prev = await api.timesheet.mine(prevKey);
+      const need = (x: MonthSheet) => ['pending', 'changed', 'answered'].includes(x.status);
+      setSheetDue(need(prev) ? prev : need(cur) ? cur : null);
+    })().catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -99,6 +111,14 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
       >
         <SubscriptionBanner me={me} />
+        {sheetDue && (
+          <Pressable onPress={() => go('Timesheet')}>
+            <Card style={{ borderColor: colors.warn, backgroundColor: colors.warnTint }}>
+              <Text style={[s.text, { fontWeight: '700', color: colors.warn }]}>{sheetDue.month_name} puantajın onayını bekliyor</Text>
+              <Text style={s.sub}>{sheetDue.status === 'answered' ? 'İtirazın yanıtlandı; ' : sheetDue.status === 'changed' ? 'Kayıtların değişti; ' : ''}giriş-çıkışlarını incele, doğruysa onayla ›</Text>
+            </Card>
+          </Pressable>
+        )}
         <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Merhaba {me.first_name}</Text>
         <Text style={[s.sub, { marginBottom: 16 }]}>
           {[me.title, me.department_name].filter(Boolean).join(' · ') || ' '}
@@ -160,6 +180,7 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
         )}
 
         <Menu label="Geçmişim" onPress={() => go('History')} />
+        <Menu label="Aylık puantajım" onPress={() => go('Timesheet')} />
         <Menu label="Vize belgelerim" onPress={() => go('Documents')} />
         {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
         {canApprove && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}

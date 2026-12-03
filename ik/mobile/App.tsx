@@ -15,6 +15,7 @@ import TeamScreen from './src/screens/TeamScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
 import EmployeesScreen, { AddEmployeeScreen } from './src/screens/EmployeesScreen';
 import EmployeeDetailScreen from './src/screens/EmployeeDetailScreen';
+import TimesheetScreen from './src/screens/TimesheetScreen';
 import WorkplaceScreen from './src/screens/WorkplaceScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import CompanySettingsScreen from './src/screens/CompanySettingsScreen';
@@ -66,7 +67,11 @@ export default function App() {
         if (MANAGER_SCREENS.includes(screen) && me?.role === 'employee') return;
         // Vize bitiş uyarısı İK'yı doğrudan çalışanın "Vize belgeleri" sekmesine götürür
         if (screen === 'EmployeeDetail') {
-          if (typeof data.employeeId === 'string') nav.navigate('EmployeeDetail', { id: data.employeeId, tab: data.tab === 'visa' ? 'visa' : 'info' });
+          if (typeof data.employeeId === 'string') nav.navigate('EmployeeDetail', { id: data.employeeId, tab: data.tab === 'visa' ? 'visa' : 'info' }); // puantaj itirazı: Bilgiler sekmesi
+          return;
+        }
+        if (screen === 'Timesheet') {
+          nav.navigate('Timesheet', typeof data.month === 'string' ? { month: data.month } : undefined);
           return;
         }
         nav.navigate(screen);
@@ -144,6 +149,11 @@ export default function App() {
               </Stack.Screen>
               <Stack.Screen name="AddEmployee">
                 {({ navigation }) => <AddEmployeeScreen me={me} onBack={() => navigation.goBack()} onSaved={() => navigation.goBack()} />}
+              </Stack.Screen>
+              <Stack.Screen name="Timesheet">
+                {({ navigation, route }) => (
+                  <TimesheetScreen onBack={() => navigation.goBack()} initialMonth={(route.params as { month?: string } | undefined)?.month} />
+                )}
               </Stack.Screen>
               <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>

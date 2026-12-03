@@ -1,8 +1,20 @@
 # İK — Personel Yönetimi ve Giriş-Çıkış (PDKS)
 
-Kolay İK incelemesinden çıkan yol haritasının ilk adımı. Mobil uygulama (iOS + Android) ve
-Cloudflare üzerinde çalışan bir API'den oluşur. Bu sürümde **Faz 0** (altyapı, kimlik doğrulama,
-roller), **Faz 1'in çekirdeği** (çalışanlar, birimler) ve **giriş-çıkış takibi** hazır.
+Başka şirketlere abonelikle satılmak üzere tasarlanmış, **çok şirketli (SaaS)** bir İK ve
+giriş-çıkış (PDKS) ürünü. App Store ve Google Play'de tek uygulama olarak yayınlanır; her müşteri
+şirket kendi hesabını açar. Mobil uygulama (iOS + Android) ve Cloudflare üzerinde çalışan bir API'den
+oluşur.
+
+| Belge | İçerik |
+|---|---|
+| [docs/URUN.md](docs/URUN.md) | Ürün, müşteri yolculuğu, paketler, platform yönetimi, hatırlatmalar, yol haritası |
+| [docs/MAGAZA_YAYIN.md](docs/MAGAZA_YAYIN.md) | App Store / Google Play yayın rehberi ve kontrol listesi |
+| [docs/KVKK.md](docs/KVKK.md) | KVKK tasarımı, roller, teknik önlemler |
+
+**Hazır olanlar:** şirket kaydı ve 30 gün deneme, abonelik/koltuk sınırı, davet kodu ile çalışan
+aktivasyonu, roller, çalışanlar ve birimler, işyeri doğrulamalı giriş-çıkış, cihaz eşleme, onay akışı,
+geç kalma, Türkiye tatil takvimi, sabah/akşam hatırlatma bildirimleri, Excel puantaj, KVKK onayı,
+hesap ve şirket silme, platform yönetim uçları, yasal sayfalar.
 
 ```
 ik/
@@ -15,7 +27,9 @@ ik/
 | Karar | Seçim | Neden |
 |---|---|---|
 | Stack | Cloudflare Workers + D1 + Expo | Repodaki diğer projelerle aynı yapı: aynı deploy hattı, sunucu yönetimi yok, aynı mobil kalıplar |
-| Kapsam | **Baştan çok şirketli** (her tabloda `tenant_id`) | Sonradan eklemek çok pahalı; tek şirketle kullanırken maliyeti sıfır |
+| Kapsam | **Çok şirketli SaaS** (her tabloda `tenant_id`, abonelik, platform yönetimi) | Ürün başka şirketlere satılacak |
+| Dağıtım | Tek uygulama, App Store + Google Play (EAS Build) | Müşteri uygulamayı mağazadan indirir, kodla kendi şirketine katılır |
+| Hatırlatmalar | Sunucudan push (cron + Expo Push) | Gerçek duruma göre gönderilir; arka plan konum izni gerekmez |
 | Bordro | V1 dışında | En karmaşık modül, en sona (Faz 5) |
 | Web yönetim paneli | Şimdilik yok; yönetim ekranları mobilde rol bazlı | API hazır olduğundan panel sonradan eklenebilir |
 
@@ -67,7 +81,15 @@ Ofisteyken ve şirket Wi-Fi'ına bağlıyken: **İşyeri ve ağ ayarları** → 
 Birden fazla erişim noktası varsa her birinin yanında "ağı ekle" butonuna basılır. Şirket IP'si
 sabit değilse (bazı ev tipi aboneliklerde değişir) Wi-Fi ve GPS sinyalleri devreye girer.
 
-### Sonraki adım: otomatik hatırlatma (geofence)
+### Hatırlatmalar
+
+- **Sabah:** Çalışma günlerinde, varsayılan 08:45'te, henüz giriş yapmamış çalışana **günde bir kez**
+  "giriş yapmayı unutma" bildirimi.
+- **Akşam:** Hafta içi 18:00'de (arifede 13:00) hâlâ içeride görünen çalışana çıkış hatırlatması.
+- Saatler, günler ve aç/kapa ayarı her şirket için **Şirket ayarları** ekranından değiştirilebilir.
+  Resmi tatillerde bildirim gitmez. Ayrıntılar: [docs/URUN.md](docs/URUN.md#7-hatırlatmalar-nasıl-çalışır).
+
+### İleride: geofence
 
 Tam otomatik "Wi-Fi'a bağlanınca giriş yaz" iOS'ta mümkün değil: Apple, arka planda Wi-Fi
 değişikliğini uygulamalara bildirmiyor. Bunun yerine işyeri etrafına **coğrafi çit (geofence)**
@@ -80,7 +102,12 @@ seçenek olabilir. Bu V2 konusu.
 ## Veri modeli
 
 ```
-tenants ─┬─ departments
+tenants ─┬─ subscriptions     (paket, durum, koltuk sınırı, deneme/dönem sonu)
+         ├─ invites           (aktivasyon/sıfırlama kodu — yalnızca SHA-256 özeti)
+         ├─ push_tokens, reminder_log (günde bir hatırlatma garantisi)
+         ├─ consents          (KVKK onayı: sürüm, zaman, IP)
+         ├─ holidays          (ülke geneli + şirkete özel; sabit tatiller kodda)
+         ├─ departments
          ├─ workplaces        (konum, yarıçap, izinli IP/CIDR'lar, Wi-Fi BSSID'leri, cihaz eşleme zorunlu mu)
          ├─ employees ── users (giriş hesabı, rol: admin | hr | manager | employee)
          │      └─ devices    (pending | approved | revoked)
@@ -109,25 +136,35 @@ anında geçersiz olur ve cihazları iptal edilir.
 
 | Method | Yol | Açıklama |
 |---|---|---|
-| POST | `/auth/setup` | Yeni şirket + ilk admin |
-| POST | `/auth/login` | Giriş |
-| GET | `/me`, `/me/network` | Profil; sunucunun gördüğü IP (işyeri kurulumu için) |
+| POST | `/auth/setup` | Yeni şirket + ilk admin + 30 gün deneme (`accept_terms` zorunlu) |
+| POST | `/auth/login` | Giriş (hız sınırlı) |
+| POST | `/auth/invite-info`, `/auth/accept-invite` | Aktivasyon kodunu doğrula / hesabı aç veya parolayı sıfırla |
+| GET | `/me` | Profil + rol + abonelik durumu + KVKK onayı gerekli mi |
+| GET/POST | `/me/consent` | KVKK metni / onay |
+| PUT/DELETE | `/me/push-token` | Bildirim anahtarı |
 | PUT | `/me/password` | Parola değiştir |
-| GET/POST | `/employees` | Liste (rol bazlı alanlar) / ekle (isteğe bağlı giriş hesabıyla) |
+| POST | `/me/delete` | Hesabımı sil |
+| GET | `/me/network` | Sunucunun gördüğü IP (işyeri kurulumu) |
+| GET/PUT | `/tenant` | Şirket ayarları: çalışma günleri, mesai, tolerans, hatırlatmalar |
+| GET/PUT | `/tenant/kvkk` | Şirkete özel aydınlatma metni (değişince sürüm artar) |
+| GET/POST/DELETE | `/tenant/holidays` | Tatil takvimi |
+| POST | `/tenant/delete` | Şirket hesabını sil (30 gün sonra kalıcı silme) |
+| GET/POST | `/employees` | Liste / ekle (koltuk sınırı kontrolü, aktivasyon kodu döner) |
 | GET/PUT | `/employees/:id` | Detay / güncelle (rol dahil) |
+| POST | `/employees/:id/invite` | Yeni aktivasyon / parola sıfırlama kodu |
 | POST | `/employees/:id/terminate` | İşten çıkış |
-| GET/POST/PUT/DELETE | `/departments[/:id]` | Birimler |
-| GET/POST/PUT/DELETE | `/workplaces[/:id]` | İşyerleri |
-| POST | `/devices/register` | Uygulama açılışında cihaz bildirimi |
-| GET | `/devices?status=pending` | Cihaz talepleri |
-| POST | `/devices/:id/approve`, `/devices/:id/revoke` | Cihaz onayı / iptali |
-| POST | `/attendance/punch` | Giriş/çıkış (`type` verilmezse sıradaki işlem) |
-| GET | `/attendance/today` | Bugünkü durum |
-| GET | `/attendance/history?employee_id&from&to` | Günlük özetler (en fazla 92 gün) |
-| GET | `/attendance/daily?date` | Ekip tablosu: geldi / içeride / gelmedi |
-| GET | `/attendance/review` | Onay bekleyen kayıtlar |
-| POST | `/attendance/:id/review` | `{decision: approve\|reject}` |
-| POST | `/attendance/manual` | Unutulan kayıt için İK girişi (`date` + `time` + `note`) |
+| GET/POST/PUT/DELETE | `/departments[/:id]`, `/workplaces[/:id]` | Birimler, işyerleri |
+| POST/GET | `/devices/register`, `/devices`, `/devices/:id/approve\|revoke` | Cihaz eşleme |
+| POST | `/attendance/punch` | Giriş/çıkış |
+| GET | `/attendance/today`, `/attendance/history` | Çalışanın günü / geçmişi (geç kalma, tatil dahil) |
+| GET | `/attendance/daily` | Ekip tablosu |
+| GET/POST | `/attendance/review`, `/attendance/:id/review` | Onay bekleyenler |
+| POST | `/attendance/manual` | İK manuel kayıt |
+| GET | `/reports/attendance?month=` | Aylık özet |
+| POST → GET | `/reports/link` → `/reports/attendance.csv?t=` | 10 dk geçerli Excel puantaj bağlantısı |
+| GET/PUT/POST | `/platform/...` | Platform yönetimi (bkz. URUN.md) |
+| GET | `/legal/privacy`, `/legal/terms`, `/legal/support` | Mağaza için yasal sayfalar |
+| POST | `/internal/tick` | Cron yedek tetikleyici (`X-Cron-Secret`) |
 
 ## Geliştirme
 
@@ -137,7 +174,8 @@ npm install
 cp .dev.vars.example .dev.vars
 npm run migrate:local
 npm run dev            # http://localhost:8787
-npm test               # doğrulama, IP/CIDR, saat dilimi testleri
+npm test               # doğrulama, IP/CIDR, saat dilimi, hatırlatma, abonelik testleri
+curl -X POST localhost:8787/internal/tick -H "X-Cron-Secret: <.dev.vars'taki değer>"   # hatırlatmaları elle tetikle
 npm run typecheck
 ```
 
@@ -147,19 +185,21 @@ npm install
 EXPO_PUBLIC_API_URL=http://<bilgisayar-ip>:8787 npx expo start
 ```
 
-**Not:** Expo Go'da iOS Wi-Fi BSSID okunamaz (özel yetki gerekir). IP ve GPS doğrulaması yine
-çalışır. Tam özellik için development build kullanılmalı (`npx expo run:ios` / EAS Build). Apple
-hesabında "Access WiFi Information" yeteneği açık olmalı.
+**Not:** Bildirimler ve iOS Wi-Fi BSSID okuma Expo Go'da çalışmaz; development build gerekir
+(`eas build --profile development`). Mağaza yayını için [docs/MAGAZA_YAYIN.md](docs/MAGAZA_YAYIN.md).
+
+### Backend secret'ları
+
+| Secret | Nasıl |
+|---|---|
+| `JWT_SECRET`, `CRON_SECRET` | Deploy workflow ilk seferde otomatik üretir |
+| `PLATFORM_ADMIN_EMAILS` | `npx wrangler secret put PLATFORM_ADMIN_EMAILS` (virgülle ayrılmış e-postalar) |
+| `EXPO_ACCESS_TOKEN` | İsteğe bağlı; Expo'da gelişmiş push güvenliği açılırsa |
 
 Deploy: `main`'e `ik/backend/**` değişikliği gelince `.github/workflows/deploy-ik.yml`
 D1 veritabanını oluşturur, migration'ları uygular ve Worker'ı yayınlar (`ik-api.barbah.workers.dev`).
 
-## Yol haritası (kalan)
+## Yol haritası
 
-- **Faz 1 tamamlama:** çalışan profil sekmeleri (kariyer/pozisyon geçmişi, sözleşme), özel alanlar,
-  Excel içe/dışa aktarma, org şeması
-- **Giriş-çıkış V2:** geofence hatırlatma bildirimi, vardiya/mesai planı → geç kalma ve fazla mesai
-  hesabı, çalışanın "kayıt düzeltme talebi", aylık puantaj Excel çıktısı, KVKK aydınlatma metni onayı
-- **Faz 2:** İzin yönetimi (4857 sayılı İş Kanunu'na göre hak ediş, onay zinciri, resmi tatiller).
-  Puantaj izinlerle birleşince "gelmedi" yerine "izinli" görünecek.
-- **Faz 3–6:** Genel talep motoru, takvim, raporlar, bordro, web paneli, webhook
+Ayrıntılı ve satış önceliğine göre sıralı liste: [docs/URUN.md](docs/URUN.md#8-yol-haritası).
+Sıradaki en önemli iki iş: **web yönetim paneli** ve **izin yönetimi (Faz 2)**.

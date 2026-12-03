@@ -11,3 +11,13 @@ account_id = "3e1b8b1eb88b15ef011e981b60b05e77"
 binding = "DB"
 database_name = "ik-db"
 database_id = "placeholder"
+
+# Hatırlatmalar ve temizlik işleri 5 dakikada bir (işler idempotent)
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Mağaza sayfaları ve yasal metinlerde görünen bilgiler (herkese açık)
+[vars]
+APP_NAME = "İK"
+LEGAL_ENTITY = ""
+SUPPORT_EMAIL = ""

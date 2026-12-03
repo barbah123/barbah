@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
+import type { Role } from './api';
 
 export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -108,3 +109,20 @@ export const s = StyleSheet.create({
   sub: { color: colors.sub, fontSize: 13 },
   text: { color: colors.text, fontSize: 15 },
 });
+
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Yönetici', hr: 'İK', manager: 'Müdür', employee: 'Çalışan' };
+
+export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{
+        paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1,
+        borderColor: active ? colors.primary : colors.border,
+        backgroundColor: active ? colors.primary : colors.card,
+      }}
+    >
+      <Text style={{ color: active ? colors.primaryText : colors.text, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}

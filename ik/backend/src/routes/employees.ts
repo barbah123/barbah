@@ -1,8 +1,8 @@
 import type { Env } from '../index.ts';
-import { audit, authenticate, canSeeEmployee, isHR, requireRole } from '../lib/context.ts';
+import { audit, authenticate, canSeeEmployee, isHR, requireRole, type Ctx } from '../lib/context.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import type { Role } from '../lib/jwt.ts';
-import { generateSalt, hashPassword, validatePassword } from '../lib/password.ts';
+import { generateInviteCode, hashInviteCode, INVITE_TTL_S } from '../lib/invite.ts';
 import { isDate } from '../lib/time.ts';
 
 // Çalışanın düzenlenebilir alanları
@@ -32,6 +32,40 @@ async function assertRefs(env: Env, tid: string, b: Record<string, unknown>) {
   for (const f of DATE_FIELDS) if (b[f] && !isDate(b[f])) throw new HttpError(400, `${f} YYYY-AA-GG olmalı`);
 }
 
+async function assertSeat(env: Env, c: Ctx) {
+  const r = await env.DB.prepare(
+    `SELECT s.seat_limit, (SELECT COUNT(*) FROM employees e WHERE e.tenant_id = ? AND e.status = 'active') AS n
+     FROM subscriptions s WHERE s.tenant_id = ?`
+  )
+    .bind(c.tid, c.tid)
+    .first<{ seat_limit: number; n: number }>();
+  if (r && r.n >= r.seat_limit) {
+    throw new HttpError(402, `Paketinizdeki ${r.seat_limit} çalışan sınırına ulaştınız. Paketinizi yükseltin.`);
+  }
+}
+
+async function createInvite(env: Env, c: Ctx, employeeId: string, role: Role) {
+  const code = generateInviteCode();
+  const expires_at = Math.floor(Date.now() / 1000) + INVITE_TTL_S;
+  await env.DB.batch([
+    // Eski kullanılmamış kodlar geçersiz olur
+    env.DB.prepare(`UPDATE invites SET used_at = unixepoch() WHERE employee_id = ? AND used_at IS NULL`).bind(employeeId),
+    env.DB.prepare(
+      `INSERT INTO invites (id, tenant_id, employee_id, code_hash, role, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(crypto.randomUUID(), c.tid, employeeId, await hashInviteCode(code), role, expires_at, c.uid),
+  ]);
+  await audit(env, c, 'invite', 'employee', employeeId, { role });
+  const emp = await env.DB.prepare(`SELECT first_name FROM employees WHERE id = ?`).bind(employeeId).first<{ first_name: string }>();
+  return {
+    code,
+    expires_at,
+    share_text:
+      `Merhaba ${emp?.first_name ?? ''}, ${c.tenant_name} giriş-çıkış uygulamasına davet edildin.\n` +
+      `1) Uygulamayı App Store / Google Play'den indir\n2) "Aktivasyon kodum var" seçeneğine dokun\n` +
+      `3) Kodun: ${code} (7 gün geçerli)`,
+  };
+}
+
 export async function employeeRoutes(request: Request, env: Env, path: string): Promise<Response> {
   const c = await authenticate(request, env);
   const url = new URL(request.url);
@@ -49,7 +83,10 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
       where.push(`(e.first_name || ' ' || e.last_name LIKE ? OR e.email LIKE ? OR e.title LIKE ?)`);
       args.push(`%${q}%`, `%${q}%`, `%${q}%`);
     }
-    const cols = isHR(c) ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.workplace_id, u.role` : PUBLIC_COLS;
+    const cols = isHR(c)
+      ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.workplace_id, u.role, u.id IS NOT NULL AS has_account,
+         EXISTS (SELECT 1 FROM invites i WHERE i.employee_id = e.id AND i.used_at IS NULL AND i.expires_at > unixepoch()) AS invite_pending`
+      : PUBLIC_COLS;
     const { results } = await env.DB.prepare(
       `SELECT ${cols} FROM employees e
        LEFT JOIN departments d ON d.id = e.department_id
@@ -66,34 +103,34 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
     const b = await readJson<Record<string, any>>(request);
     requireFields(b, ['first_name', 'last_name']);
     await assertRefs(env, c.tid, b);
+    await assertSeat(env, c);
+    if (b.role !== undefined && !ROLES.includes(b.role)) throw new HttpError(400, 'Geçersiz rol');
+    if (b.role === 'admin' && c.role !== 'admin') throw new HttpError(403, 'Yalnızca yönetici admin atayabilir');
     const id = crypto.randomUUID();
-    const cols = FIELDS.filter((f) => b[f] !== undefined);
-    const stmts = [
-      env.DB.prepare(
-        `INSERT INTO employees (id, tenant_id, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`
-      ).bind(id, c.tid, ...cols.map((f) => (f === 'email' ? String(b[f]).trim().toLowerCase() : b[f]))),
-    ];
-    // İsteğe bağlı: uygulamaya giriş hesabı
-    if (b.login) {
-      const email = String(b.login.email ?? b.email ?? '').trim().toLowerCase();
-      if (!email) throw new HttpError(400, 'Giriş hesabı için e-posta gerekli');
-      const pwErr = validatePassword(b.login.password);
-      if (pwErr) throw new HttpError(400, pwErr);
-      const role: Role = ROLES.includes(b.login.role) ? b.login.role : 'employee';
-      if (role === 'admin' && c.role !== 'admin') throw new HttpError(403, 'Yalnızca yönetici admin atayabilir');
-      if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) {
-        throw new HttpError(409, 'Bu e-posta ile bir hesap zaten var');
-      }
-      const salt = generateSalt();
-      stmts.push(
-        env.DB.prepare(
-          `INSERT INTO users (id, tenant_id, employee_id, email, password_hash, salt, role) VALUES (?, ?, ?, ?, ?, ?, ?)`
-        ).bind(crypto.randomUUID(), c.tid, id, email, await hashPassword(b.login.password, salt), salt, role)
-      );
-    }
-    await env.DB.batch(stmts);
-    await audit(env, c, 'create', 'employee', id, { ...b, login: b.login ? { role: b.login.role } : undefined });
-    return json({ id }, 201);
+    const cols = FIELDS.filter((f) => b[f] !== undefined && b[f] !== '');
+    await env.DB.prepare(
+      `INSERT INTO employees (id, tenant_id, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`
+    )
+      .bind(id, c.tid, ...cols.map((f) => (f === 'email' ? String(b[f]).trim().toLowerCase() : b[f])))
+      .run();
+    await audit(env, c, 'create', 'employee', id, b);
+    // Varsayılan: uygulama hesabı için aktivasyon kodu üret (yönetici kodu çalışana iletir)
+    const invite = b.invite === false ? null : await createInvite(env, c, id, b.role ?? 'employee');
+    return json({ id, invite }, 201);
+  }
+
+  // Aktivasyon kodu (ilk giriş) / parola sıfırlama kodu üret
+  if ((p = match('/employees/:id/invite', path)) && request.method === 'POST') {
+    requireRole(c, 'admin', 'hr');
+    const b = await readJson<Record<string, any>>(request).catch(() => ({}) as Record<string, any>);
+    const emp = await env.DB.prepare(`SELECT status FROM employees WHERE id = ? AND tenant_id = ?`)
+      .bind(p.id, c.tid)
+      .first<{ status: string }>();
+    if (!emp) throw new HttpError(404, 'Çalışan bulunamadı');
+    if (emp.status !== 'active') throw new HttpError(409, 'Pasif çalışana kod üretilemez');
+    if (b.role !== undefined && !ROLES.includes(b.role)) throw new HttpError(400, 'Geçersiz rol');
+    if (b.role === 'admin' && c.role !== 'admin') throw new HttpError(403, 'Yalnızca yönetici admin atayabilir');
+    return json(await createInvite(env, c, p.id, b.role ?? 'employee'), 201);
   }
 
   if ((p = match('/employees/:id', path)) && request.method === 'GET') {
@@ -154,6 +191,8 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
       ).bind(b.date, b.reason ?? null, p.id, c.tid),
       env.DB.prepare(`UPDATE users SET active = 0 WHERE employee_id = ? AND tenant_id = ?`).bind(p.id, c.tid),
       env.DB.prepare(`UPDATE devices SET status = 'revoked' WHERE employee_id = ? AND tenant_id = ?`).bind(p.id, c.tid),
+      env.DB.prepare(`DELETE FROM push_tokens WHERE employee_id = ? AND tenant_id = ?`).bind(p.id, c.tid),
+      env.DB.prepare(`UPDATE invites SET used_at = unixepoch() WHERE employee_id = ? AND used_at IS NULL`).bind(p.id),
     ]);
     if (!res[0].meta.changes) throw new HttpError(404, 'Çalışan bulunamadı');
     await audit(env, c, 'terminate', 'employee', p.id, b);

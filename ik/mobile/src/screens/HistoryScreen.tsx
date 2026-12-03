@@ -38,15 +38,19 @@ export default function HistoryScreen({
           }
           ListEmptyComponent={<Empty text="Kayıt yok" />}
           renderItem={({ item: d }) => (
-            <Card style={{ opacity: d.first_in || d.events.length ? 1 : 0.55 }}>
+            <Card style={{ opacity: d.first_in || d.events.length || d.kind === 'workday' ? 1 : 0.55 }}>
               <View style={[s.row, { justifyContent: 'space-between' }]}>
                 <Text style={[s.text, { fontWeight: '700' }]}>{dayLabel(d.date)}</Text>
                 <Text style={[s.text, { fontWeight: '700' }]}>{d.worked_seconds ? duration(d.worked_seconds) : '—'}</Text>
               </View>
               <Text style={s.sub}>
-                {hhmm(d.first_in)} – {d.open ? 'devam ediyor' : hhmm(d.last_out)}
+                {d.first_in
+                  ? `${hhmm(d.first_in)} – ${d.open ? 'devam ediyor' : hhmm(d.last_out)}`
+                  : d.kind === 'weekend' ? 'Hafta sonu' : d.kind === 'holiday' ? 'Resmi tatil' : 'Giriş yok'}
               </Text>
               <View style={[s.row, { gap: 6, marginTop: 6, flexWrap: 'wrap' }]}>
+                {d.holiday_name && <Badge text={d.holiday_name} color={colors.primary} />}
+                {d.late_minutes > 0 && <Badge text={`${d.late_minutes} dk geç`} color={colors.warn} />}
                 {d.missing_out && <Badge text="Çıkış eksik" color={colors.danger} />}
                 {d.flagged > 0 && <Badge text={`${d.flagged} onay bekliyor`} color={colors.warn} />}
               </View>

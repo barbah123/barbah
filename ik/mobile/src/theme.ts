@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v0.1.0';
+export { APP_VERSION } from './config';
 
 export const colors = {
   bg: '#f4f6fb',

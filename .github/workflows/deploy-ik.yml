@@ -97,6 +97,14 @@ jobs:
             echo "JWT_SECRET zaten var, atlandi"
           fi
 
+          if ! echo "$EXISTING" | jq -e '.[] | select(.name=="CRON_SECRET")' >/dev/null 2>&1; then
+            echo "CRON_SECRET ekleniyor (yeni)"
+            openssl rand -hex 24 | npx wrangler secret put CRON_SECRET
+          else
+            echo "CRON_SECRET zaten var, atlandi"
+          fi
+          # PLATFORM_ADMIN_EMAILS elle girilir (bkz. ik/docs/KURULUM.md)
+
 
       - name: Done
         run: echo "Deploy tamam. API URL'i icin yukaridaki 'Deploy Worker' adimina bakin."

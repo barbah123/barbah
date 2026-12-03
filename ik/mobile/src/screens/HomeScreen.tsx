@@ -5,9 +5,9 @@ import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../s
 import { colors, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
 
-export type Nav = 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace';
+export type Nav = 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
 
-export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) => void; onLogout: () => void }) {
+export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: Nav) => void; onNeedConsent: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
   const [wifi, setWifi] = useState<WifiInfo | null>(null);
   const [deviceStatus, setDeviceStatus] = useState<string | null>(null);
@@ -67,7 +67,8 @@ export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) 
       }
       await load();
     } catch (e: any) {
-      setError(e.message);
+      if (e.status === 428) onNeedConsent();
+      else setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -85,11 +86,8 @@ export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) 
       <Header
         title={me.company_name}
         right={
-          <Pressable onPress={() => Alert.alert('Çıkış', 'Oturum kapatılsın mı?', [
-            { text: 'Vazgeç', style: 'cancel' },
-            { text: 'Çıkış yap', style: 'destructive', onPress: onLogout },
-          ])}>
-            <Text style={{ color: colors.sub, fontWeight: '600' }}>Çıkış</Text>
+          <Pressable onPress={() => go('Account')} hitSlop={10}>
+            <Text style={{ color: colors.primary, fontWeight: '600' }}>Hesabım</Text>
           </Pressable>
         }
       />
@@ -97,6 +95,7 @@ export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) 
         contentContainerStyle={s.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
       >
+        <SubscriptionBanner me={me} />
         <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Merhaba {me.first_name}</Text>
         <Text style={[s.sub, { marginBottom: 16 }]}>
           {[me.title, me.department_name].filter(Boolean).join(' · ') || ' '}
@@ -108,6 +107,12 @@ export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) 
             {today ? duration(liveWorked) : '—'}
           </Text>
           <Text style={s.sub}>Bugün çalışılan süre</Text>
+          {today && today.kind !== 'workday' && (
+            <Text style={[s.sub, { marginTop: 4 }]}>
+              {today.holiday_name ?? (today.kind === 'weekend' ? 'Hafta sonu' : '')}{today.kind === 'half_day' ? ' (13:00’e kadar)' : ''}
+            </Text>
+          )}
+          {today && today.late_minutes > 0 && <View style={{ marginTop: 6 }}><Badge text={`${today.late_minutes} dk geç`} color={colors.warn} /></View>}
           <View style={[s.row, { marginTop: 14, gap: 24 }]}>
             <View style={{ alignItems: 'center' }}>
               <Text style={s.sub}>İlk giriş</Text>
@@ -156,6 +161,7 @@ export default function HomeScreen({ me, go, onLogout }: { me: Me; go: (n: Nav) 
         {canManage && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
         {isHR && <Menu label="Çalışanlar" onPress={() => go('Employees')} />}
         {isHR && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
+        {isHR && <Menu label="Şirket ayarları ve hatırlatmalar" onPress={() => go('Company')} />}
       </ScrollView>
     </View>
   );
@@ -170,6 +176,34 @@ export function StatusBadge({ status }: { status: AttendanceEvent['status'] }) {
   } as const;
   const [t, c] = map[status];
   return <Badge text={t} color={c} />;
+}
+
+function SubscriptionBanner({ me }: { me: Me }) {
+  const isAdmin = me.role === 'admin' || me.role === 'hr';
+  if (!me.subscription_ok) {
+    return (
+      <Card style={{ borderColor: colors.danger, backgroundColor: '#fdecec' }}>
+        <Text style={[s.text, { color: colors.danger, fontWeight: '700' }]}>
+          {isAdmin ? 'Aboneliğiniz sona erdi' : 'Şirketinizin aboneliği sona erdi'}
+        </Text>
+        <Text style={s.sub}>
+          {isAdmin ? 'Kayıtlar görüntülenebilir ancak yeni giriş-çıkış alınamaz. Paketinizi yenileyin.' : 'Lütfen yöneticinize başvurun.'}
+        </Text>
+      </Card>
+    );
+  }
+  if (isAdmin && me.subscription_status === 'trialing' && me.trial_ends_at) {
+    const days = Math.max(0, Math.ceil((me.trial_ends_at * 1000 - Date.now()) / 86400_000));
+    if (days <= 10) {
+      return (
+        <Card style={{ borderColor: colors.warn }}>
+          <Text style={[s.text, { fontWeight: '700' }]}>Deneme süreniz {days} gün sonra bitiyor</Text>
+          <Text style={s.sub}>Kesintisiz devam etmek için bir paket seçin.</Text>
+        </Card>
+      );
+    }
+  }
+  return null;
 }
 
 function Menu({ label, onPress }: { label: string; onPress: () => void }) {

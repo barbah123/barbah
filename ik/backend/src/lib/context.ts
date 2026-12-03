@@ -1,8 +1,18 @@
 import type { Env } from '../index.ts';
 import { HttpError } from './http.ts';
 import { verifyJWT, type Claims, type Role } from './jwt.ts';
+import { subscriptionUsable } from './plans.ts';
 
-export async function authenticate(request: Request, env: Env): Promise<Claims> {
+// Abonelik bitse de çalışabilen yazma uçları (ödeme/destek/hesap işlemleri)
+const ALWAYS_WRITABLE = ['/me/password', '/me/consent', '/me/push-token', '/me/delete', '/tenant/delete'];
+
+export interface Ctx extends Claims {
+  email: string;
+  tenant_name: string;
+  subscription_ok: boolean;
+}
+
+export async function authenticate(request: Request, env: Env): Promise<Ctx> {
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!token) throw new HttpError(401, 'Oturum gerekli');
   let claims: Claims;
@@ -13,13 +23,33 @@ export async function authenticate(request: Request, env: Env): Promise<Claims> 
   }
   // Pasife alınan kullanıcı/çalışan anında erişimini kaybeder; rol de DB'den güncel okunur.
   const row = await env.DB.prepare(
-    `SELECT u.role, u.active, e.status FROM users u JOIN employees e ON e.id = u.employee_id
+    `SELECT u.role, u.active, u.email, e.status, t.status AS tenant_status, t.name AS tenant_name,
+            s.plan, s.status AS sub_status, s.seat_limit, s.trial_ends_at, s.current_period_end
+     FROM users u
+     JOIN employees e ON e.id = u.employee_id
+     JOIN tenants t ON t.id = u.tenant_id
+     LEFT JOIN subscriptions s ON s.tenant_id = u.tenant_id
      WHERE u.id = ? AND u.tenant_id = ?`
   )
     .bind(claims.uid, claims.tid)
-    .first<{ role: Role; active: number; status: string }>();
-  if (!row || !row.active || row.status !== 'active') throw new HttpError(401, 'Hesap etkin değil');
-  return { ...claims, role: row.role };
+    .first<any>();
+  if (!row || !row.active || row.status !== 'active' || row.tenant_status !== 'active') {
+    throw new HttpError(401, 'Hesap etkin değil');
+  }
+  const subscription_ok = subscriptionUsable(
+    row.plan ? { plan: row.plan, status: row.sub_status, seat_limit: row.seat_limit, trial_ends_at: row.trial_ends_at, current_period_end: row.current_period_end } : null,
+    Math.floor(Date.now() / 1000)
+  );
+  const path = new URL(request.url).pathname;
+  if (!subscription_ok && request.method !== 'GET' && !ALWAYS_WRITABLE.includes(path) && !path.startsWith('/platform/')) {
+    throw new HttpError(
+      402,
+      row.role === 'admin' || row.role === 'hr'
+        ? 'Aboneliğiniz sona erdi. Devam etmek için paketinizi yenileyin.'
+        : 'Şirketinizin aboneliği sona erdi. Lütfen yöneticinize başvurun.'
+    );
+  }
+  return { ...claims, role: row.role, email: row.email, tenant_name: row.tenant_name, subscription_ok };
 }
 
 export function requireRole(c: Claims, ...roles: Role[]): void {

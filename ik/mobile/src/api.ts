@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://ik-api.barbah.workers.dev';
+import { API_URL as BASE_URL } from './config';
 const TOKEN_KEY = 'ik_token';
 
 export type Role = 'admin' | 'hr' | 'manager' | 'employee';
@@ -17,6 +17,51 @@ export interface Me {
   department_name: string | null;
   workplace_id: string | null;
   workplace_name: string | null;
+  login_email: string;
+  plan: string | null;
+  subscription_status: string | null;
+  subscription_ok: boolean;
+  trial_ends_at: number | null;
+  kvkk_required: boolean;
+  is_platform_admin: boolean;
+}
+
+export interface TenantSettings {
+  id: string;
+  name: string;
+  timezone: string;
+  workdays: number[];
+  work_start: string;
+  work_end: string;
+  late_tolerance_min: number;
+  morning_reminder_enabled: boolean;
+  morning_reminder_time: string;
+  evening_reminder_enabled: boolean;
+  evening_reminder_time: string;
+  kvkk_version: number;
+  kvkk_custom: boolean;
+  plan: string;
+  plan_name: string;
+  subscription_status: string;
+  seat_limit: number;
+  active_employees: number;
+  trial_ends_at: number | null;
+  current_period_end: number | null;
+}
+
+export interface Invite {
+  code: string;
+  expires_at: number;
+  share_text: string;
+}
+
+export interface EmployeeDetail extends Employee {
+  phone: string | null;
+  hire_date: string | null;
+  manager_name: string | null;
+  workplace_name: string | null;
+  login_email: string | null;
+  termination_date: string | null;
 }
 
 export interface AttendanceEvent {
@@ -39,8 +84,13 @@ export interface AttendanceEvent {
   note: string | null;
 }
 
+export type DayKind = 'workday' | 'half_day' | 'weekend' | 'holiday';
+
 export interface Day {
   date: string;
+  kind: DayKind;
+  holiday_name: string | null;
+  late_minutes: number;
   first_in: number | null;
   last_out: number | null;
   worked_seconds: number;
@@ -67,12 +117,16 @@ export interface DailyRow {
   open: boolean;
   missing_out: boolean;
   flagged: number;
+  late_minutes: number;
+  kind: DayKind;
   state: 'iceride' | 'cikti' | 'gelmedi';
 }
 
 export interface Daily {
   date: string;
-  totals: { employees: number; present: number; inside: number; absent: number; flagged: number };
+  kind: DayKind | null;
+  holiday_name: string | null;
+  totals: { employees: number; present: number; inside: number; absent: number; late: number; flagged: number };
   rows: DailyRow[];
 }
 
@@ -86,6 +140,8 @@ export interface Employee {
   department_name: string | null;
   status: 'active' | 'passive';
   role?: Role | null;
+  has_account?: number;
+  invite_pending?: number;
   phone?: string | null;
   hire_date?: string | null;
 }
@@ -175,14 +231,43 @@ export const api = {
       const r = await request<{ token: string }>('/auth/login', { method: 'POST', body: { email, password } });
       await SecureStore.setItemAsync(TOKEN_KEY, r.token);
     },
-    async setup(body: { company_name: string; first_name: string; last_name: string; email: string; password: string }) {
+    async setup(body: { company_name: string; first_name: string; last_name: string; email: string; password: string; accept_terms: boolean }) {
       const r = await request<{ token: string }>('/auth/setup', { method: 'POST', body });
+      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+    },
+    inviteInfo: (code: string) =>
+      request<{ company: string; first_name: string; last_name: string; email: string | null; is_reset: boolean }>(
+        '/auth/invite-info', { method: 'POST', body: { code } }
+      ),
+    async acceptInvite(body: { code: string; password: string; email?: string }) {
+      const r = await request<{ token: string }>('/auth/accept-invite', { method: 'POST', body });
       await SecureStore.setItemAsync(TOKEN_KEY, r.token);
     },
     logout: () => SecureStore.deleteItemAsync(TOKEN_KEY),
     hasSession: async () => !!(await SecureStore.getItemAsync(TOKEN_KEY)),
   },
   me: () => request<Me>('/me'),
+  consent: {
+    get: () => request<{ version: number; text: string }>('/me/consent'),
+    accept: (version: number) => request('/me/consent', { method: 'POST', body: { version } }),
+  },
+  account: {
+    changePassword: (current_password: string, new_password: string) =>
+      request('/me/password', { method: 'PUT', body: { current_password, new_password } }),
+    delete: (password: string) => request('/me/delete', { method: 'POST', body: { password } }),
+    setPushToken: (token: string, platform: string) =>
+      request('/me/push-token', { method: 'PUT', body: { token, platform } }),
+    clearPushToken: (token?: string) => request('/me/push-token', { method: 'DELETE', body: token ? { token } : {} }),
+  },
+  tenant: {
+    get: () => request<TenantSettings>('/tenant'),
+    update: (body: Partial<TenantSettings>) => request<TenantSettings>('/tenant', { method: 'PUT', body }),
+    delete: (password: string, confirm_name: string) =>
+      request('/tenant/delete', { method: 'POST', body: { password, confirm_name } }),
+  },
+  reports: {
+    link: (month: string) => request<{ url: string }>('/reports/link', { method: 'POST', body: { month } }),
+  },
   network: () => request<{ ip: string | null }>('/me/network'),
   devices: {
     register: (body: { device_uid: string; platform: string; model: string | null }) =>
@@ -203,7 +288,13 @@ export const api = {
   },
   employees: {
     list: (p: { q?: string; status?: string } = {}) => request<Employee[]>(`/employees${q(p)}`),
-    create: (body: Record<string, unknown>) => request<{ id: string }>('/employees', { method: 'POST', body }),
+    create: (body: Record<string, unknown>) =>
+      request<{ id: string; invite: Invite | null }>('/employees', { method: 'POST', body }),
+    get: (id: string) => request<EmployeeDetail>(`/employees/${id}`),
+    update: (id: string, body: Record<string, unknown>) => request(`/employees/${id}`, { method: 'PUT', body }),
+    invite: (id: string, role?: Role) => request<Invite>(`/employees/${id}/invite`, { method: 'POST', body: role ? { role } : {} }),
+    terminate: (id: string, date: string, reason: string) =>
+      request(`/employees/${id}/terminate`, { method: 'POST', body: { date, reason } }),
   },
   departments: {
     list: () => request<Department[]>('/departments'),

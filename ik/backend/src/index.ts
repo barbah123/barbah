@@ -3,35 +3,57 @@ import { authRoutes } from './routes/auth.ts';
 import { departmentRoutes } from './routes/departments.ts';
 import { deviceRoutes } from './routes/devices.ts';
 import { employeeRoutes } from './routes/employees.ts';
+import { legalRoutes } from './routes/legal.ts';
 import { meRoutes } from './routes/me.ts';
+import { platformRoutes } from './routes/platform.ts';
+import { reportRoutes } from './routes/reports.ts';
+import { tenantRoutes } from './routes/tenant.ts';
 import { workplaceRoutes } from './routes/workplaces.ts';
+import { runScheduled } from './lib/cron.ts';
 import { corsHeaders, HttpError, json } from './lib/http.ts';
+import { timingSafeEqual } from './lib/password.ts';
 
 export interface Env {
   DB: D1Database;
   JWT_SECRET: string;
+  EXPO_ACCESS_TOKEN?: string;       // Expo push güvenliği açıksa (secret)
+  PLATFORM_ADMIN_EMAILS?: string;   // virgülle ayrılmış platform yöneticileri (secret)
+  CRON_SECRET?: string;             // /internal/tick için yedek tetikleyici anahtarı (secret)
+  APP_NAME?: string;
+  LEGAL_ENTITY?: string;
+  SUPPORT_EMAIL?: string;
 }
 
-type Handler = (request: Request, env: Env, path: string) => Promise<Response>;
+type Handler = (request: Request, env: Env, path: string, ctx: ExecutionContext) => Promise<Response>;
 
 const ROUTES: [string, Handler][] = [
   ['/auth', authRoutes],
   ['/me', meRoutes],
+  ['/tenant', tenantRoutes],
   ['/employees', employeeRoutes],
   ['/departments', departmentRoutes],
   ['/workplaces', workplaceRoutes],
   ['/devices', deviceRoutes],
   ['/attendance', attendanceRoutes],
+  ['/reports', reportRoutes],
+  ['/platform', platformRoutes],
+  ['/legal', legalRoutes],
 ];
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
     const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
     try {
       if (path === '/' || path === '/health') return json({ ok: true, service: 'ik-api' });
+      // Cloudflare cron'u aksarsa dışarıdan (ör. GitHub Actions) tetiklemek için; işler idempotent.
+      if (path === '/internal/tick' && request.method === 'POST') {
+        const key = request.headers.get('X-Cron-Secret') ?? '';
+        if (!env.CRON_SECRET || !timingSafeEqual(key, env.CRON_SECRET)) return json({ error: 'Yetkisiz' }, 401);
+        return json({ ok: true, ...(await runScheduled(env)) });
+      }
       for (const [prefix, handler] of ROUTES) {
-        if (path === prefix || path.startsWith(prefix + '/')) return await handler(request, env, path);
+        if (path === prefix || path.startsWith(prefix + '/')) return await handler(request, env, path, ctx);
       }
       return json({ error: 'Bulunamadı' }, 404);
     } catch (e) {
@@ -39,5 +61,9 @@ export default {
       console.error(e);
       return json({ error: 'Sunucu hatası' }, 500);
     }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runScheduled(env).then((r) => console.log('cron', JSON.stringify(r))));
   },
 };

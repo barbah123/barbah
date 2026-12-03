@@ -1,8 +1,9 @@
 import type { Env } from '../index.ts';
 import { audit, authenticate, isHR, visibleEmployeeIds } from '../lib/context.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
+import { approversOf, notifyEmployees } from '../lib/push.ts';
 
-export async function deviceRoutes(request: Request, env: Env, path: string): Promise<Response> {
+export async function deviceRoutes(request: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const c = await authenticate(request, env);
   const url = new URL(request.url);
   let p: Record<string, string> | null;
@@ -38,6 +39,17 @@ export async function deviceRoutes(request: Request, env: Env, path: string): Pr
     )
       .bind(id, c.tid, c.eid, uid, b.platform ?? null, b.model ?? null, status, status === 'approved' ? Math.floor(Date.now() / 1000) : null)
       .run();
+    if (status === 'pending') {
+      ctx.waitUntil(
+        approversOf(env, c.tid, c.eid)
+          .then((ids) => notifyEmployees(env, c.tid, ids, {
+            title: 'Yeni cihaz onayı',
+            body: 'Bir çalışan yeni telefonundan giriş yapmak istiyor.',
+            data: { screen: 'Review' },
+          }))
+          .catch((e) => console.error(e))
+      );
+    }
     return json({ id, status }, 201);
   }
 

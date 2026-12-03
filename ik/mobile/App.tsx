@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api, Me, setUnauthorizedHandler } from './src/api';
+import { onNotificationTap, registerForPush, unregisterPush } from './src/push';
 import { colors } from './src/theme';
 import AuthScreen from './src/screens/AuthScreen';
+import ConsentScreen from './src/screens/ConsentScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import TeamScreen from './src/screens/TeamScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
 import EmployeesScreen, { AddEmployeeScreen } from './src/screens/EmployeesScreen';
+import EmployeeDetailScreen from './src/screens/EmployeeDetailScreen';
 import WorkplaceScreen from './src/screens/WorkplaceScreen';
+import AccountScreen from './src/screens/AccountScreen';
+import CompanySettingsScreen from './src/screens/CompanySettingsScreen';
 
 const Stack = createNativeStackNavigator();
+const nav = createNavigationContainerRef<any>();
+const MANAGER_SCREENS = ['Review', 'Team'];
 
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -24,22 +31,42 @@ export default function App() {
     try {
       setMe(await api.me());
     } catch (e: any) {
-      if (e.status === 401) {
-        await api.auth.logout();
-        setMe(null);
-      } else setMe(null);
+      if (e.status === 401) await api.auth.logout();
+      setMe(null);
     }
   }, []);
 
-  const logout = useCallback(async () => {
+  const clearSession = useCallback(async () => {
     await api.auth.logout();
     setMe(null);
   }, []);
 
+  const logout = useCallback(async () => {
+    await unregisterPush();
+    await clearSession();
+  }, [clearSession]);
+
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    setUnauthorizedHandler(clearSession);
     loadMe();
-  }, [loadMe, logout]);
+  }, [loadMe, clearSession]);
+
+  // Oturum açıldıktan ve KVKK onaylandıktan sonra bildirim izni iste ve anahtarı kaydet
+  const ready = !!me && !me.kvkk_required;
+  useEffect(() => {
+    if (ready) registerForPush();
+  }, [ready]);
+
+  // Bildirime dokununca ilgili ekranı aç
+  useEffect(
+    () =>
+      onNotificationTap((screen) => {
+        if (!screen || !nav.isReady() || screen === 'Home') return;
+        if (MANAGER_SCREENS.includes(screen) && me?.role === 'employee') return;
+        nav.navigate(screen);
+      }),
+    [me?.role]
+  );
 
   if (me === undefined) {
     return (
@@ -49,15 +76,23 @@ export default function App() {
     );
   }
 
+  const needConsent = () => setMe(me ? { ...me, kvkk_required: true } : me);
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <NavigationContainer>
+      <NavigationContainer ref={nav}>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {me ? (
+          {!me ? (
+            <Stack.Screen name="Auth">{() => <AuthScreen onAuthed={loadMe} />}</Stack.Screen>
+          ) : me.kvkk_required ? (
+            <Stack.Screen name="Consent">
+              {() => <ConsentScreen onDone={() => setMe({ ...me, kvkk_required: false })} onLogout={logout} />}
+            </Stack.Screen>
+          ) : (
             <>
               <Stack.Screen name="Home">
-                {({ navigation }) => <HomeScreen me={me} go={(n) => navigation.navigate(n)} onLogout={logout} />}
+                {({ navigation }) => <HomeScreen me={me} go={(n) => navigation.navigate(n)} onNeedConsent={needConsent} />}
               </Stack.Screen>
               <Stack.Screen name="History">
                 {({ navigation, route }) => {
@@ -73,27 +108,42 @@ export default function App() {
                   />
                 )}
               </Stack.Screen>
-              <Stack.Screen name="Review">
-                {({ navigation }) => <ReviewScreen onBack={() => navigation.goBack()} />}
-              </Stack.Screen>
+              <Stack.Screen name="Review">{({ navigation }) => <ReviewScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Employees">
                 {({ navigation }) => (
                   <EmployeesScreen
                     onBack={() => navigation.goBack()}
                     onAdd={() => navigation.navigate('AddEmployee')}
-                    onOpen={(e) => navigation.navigate('History', { employeeId: e.id, title: `${e.first_name} ${e.last_name}` })}
+                    onOpen={(e) => navigation.navigate('EmployeeDetail', { id: e.id })}
                   />
                 )}
+              </Stack.Screen>
+              <Stack.Screen name="EmployeeDetail">
+                {({ navigation, route }) => {
+                  const id = (route.params as { id: string }).id;
+                  return (
+                    <EmployeeDetailScreen
+                      id={id}
+                      me={me}
+                      onBack={() => navigation.goBack()}
+                      onHistory={(title) => navigation.navigate('History', { employeeId: id, title })}
+                    />
+                  );
+                }}
               </Stack.Screen>
               <Stack.Screen name="AddEmployee">
                 {({ navigation }) => <AddEmployeeScreen onBack={() => navigation.goBack()} onSaved={() => navigation.goBack()} />}
               </Stack.Screen>
-              <Stack.Screen name="Workplace">
-                {({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}
+              <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
+              <Stack.Screen name="Company">
+                {({ navigation }) => <CompanySettingsScreen me={me} onBack={() => navigation.goBack()} onDeleted={clearSession} />}
+              </Stack.Screen>
+              <Stack.Screen name="Account">
+                {({ navigation }) => (
+                  <AccountScreen me={me} onBack={() => navigation.goBack()} onLogout={logout} onDeleted={clearSession} />
+                )}
               </Stack.Screen>
             </>
-          ) : (
-            <Stack.Screen name="Auth">{() => <AuthScreen onAuthed={loadMe} />}</Stack.Screen>
           )}
         </Stack.Navigator>
       </NavigationContainer>

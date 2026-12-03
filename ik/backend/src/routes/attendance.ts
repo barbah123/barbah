@@ -1,20 +1,21 @@
 import type { Env } from '../index.ts';
-import { audit, authenticate, canSeeEmployee, clientIp, requireRole, visibleEmployeeIds } from '../lib/context.ts';
+import { audit, authenticate, canSeeEmployee, clientIp, requireRole, visibleEmployeeIds, type Ctx } from '../lib/context.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
-import type { Claims } from '../lib/jwt.ts';
-import { addDays, dayRange, isDate, localDate, summarizeDay } from '../lib/time.ts';
+import { approversOf, notifyEmployees } from '../lib/push.ts';
+import { addDays, dayRange, isDate, localDate } from '../lib/time.ts';
+import { buildDay, loadCalendar } from '../lib/timesheet.ts';
 import { pickWorkplace, REASON_LABELS, type DeviceStatus, type Reason, type WorkplaceRule } from '../lib/verify.ts';
 import { parseWorkplace } from './workplaces.ts';
 
 const MIN_PUNCH_INTERVAL_S = 60;
 const VALID = `status IN ('accepted','approved')`;
 
-interface EventRow {
+export interface EventRow {
   id: string; employee_id: string; type: 'in' | 'out'; ts: number; status: string; reasons: string;
   signals: string; source: string; note: string | null; workplace_id: string | null;
 }
 
-async function tenantTz(env: Env, tid: string): Promise<string> {
+export async function tenantTz(env: Env, tid: string): Promise<string> {
   const t = await env.DB.prepare('SELECT timezone FROM tenants WHERE id = ?').bind(tid).first<{ timezone: string }>();
   return t?.timezone ?? 'Europe/Istanbul';
 }
@@ -37,39 +38,59 @@ async function lastValidEvent(env: Env, eid: string): Promise<EventRow | null> {
     .first<EventRow>();
 }
 
-// Bir çalışanın [from, to] yerel günleri için olaylar + günlük özet
-async function employeeDays(env: Env, c: Claims, eid: string, from: string, to: string) {
-  const tz = await tenantTz(env, c.tid);
-  const [start] = dayRange(from, tz);
-  const [, end] = dayRange(to, tz);
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM attendance_events WHERE employee_id = ? AND tenant_id = ? AND ts >= ? AND ts < ? ORDER BY ts`
+export async function hasConsent(env: Env, tid: string, eid: string): Promise<boolean> {
+  const r = await env.DB.prepare(
+    `SELECT 1 FROM consents c JOIN tenants t ON t.id = c.tenant_id
+     WHERE c.employee_id = ? AND c.tenant_id = ? AND c.kind = 'kvkk_attendance' AND c.version = t.kvkk_version LIMIT 1`
   )
-    .bind(eid, c.tid, start, end)
-    .all<EventRow>();
-  const now = Math.floor(Date.now() / 1000);
-  const days = [];
-  for (let d = to; d >= from; d = addDays(d, -1)) {
-    const [s, e] = dayRange(d, tz);
-    const evs = results.filter((r) => r.ts >= s && r.ts < e);
-    const valid = evs.filter((r) => r.status === 'accepted' || r.status === 'approved');
-    days.push({
-      date: d,
-      ...summarizeDay(valid, e, now),
-      flagged: evs.filter((r) => r.status === 'flagged').length,
-      events: evs.map(present),
-    });
-  }
-  return days;
+    .bind(eid, tid)
+    .first();
+  return !!r;
 }
 
-export async function attendanceRoutes(request: Request, env: Env, path: string): Promise<Response> {
+// Çalışanların [from, to] günleri: puantaj satırları (+ istenirse olaylar)
+export async function timesheet(env: Env, tid: string, employeeIds: string[], from: string, to: string, withEvents: boolean) {
+  const cal = await loadCalendar(env, tid, from, to);
+  const [start] = dayRange(from, cal.timezone);
+  const [, end] = dayRange(to, cal.timezone);
+  const byEmp = new Map<string, EventRow[]>();
+  for (let i = 0; i < employeeIds.length; i += 50) {
+    const ids = employeeIds.slice(i, i + 50);
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM attendance_events WHERE tenant_id = ? AND ts >= ? AND ts < ?
+       AND employee_id IN (${ids.map(() => '?').join(',')}) ORDER BY ts`
+    )
+      .bind(tid, start, end, ...ids)
+      .all<EventRow>();
+    for (const r of results) (byEmp.get(r.employee_id) ?? byEmp.set(r.employee_id, []).get(r.employee_id)!).push(r);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const out = new Map<string, any[]>();
+  for (const eid of employeeIds) {
+    const evs = byEmp.get(eid) ?? [];
+    const days = [];
+    for (let d = to; d >= from; d = addDays(d, -1)) {
+      const [s, e] = dayRange(d, cal.timezone);
+      const mine = evs.filter((r) => r.ts >= s && r.ts < e);
+      const row: any = buildDay(d, mine, cal, now);
+      if (withEvents) row.events = mine.map(present);
+      days.push(row);
+    }
+    out.set(eid, days);
+  }
+  return { cal, days: out };
+}
+
+export async function attendanceRoutes(request: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const c = await authenticate(request, env);
   const url = new URL(request.url);
   let p: Record<string, string> | null;
 
   // ── Çalışan: giriş / çıkış ────────────────────────────────────────────
   if (path === '/attendance/punch' && request.method === 'POST') {
+    if (!(await hasConsent(env, c.tid, c.eid))) {
+      throw new HttpError(428, 'Giriş-çıkış kaydı için KVKK aydınlatma metnini onaylamanız gerekiyor');
+    }
     const b = await readJson<Record<string, any>>(request);
     const now = Math.floor(Date.now() / 1000);
     const last = await lastValidEvent(env, c.eid);
@@ -97,7 +118,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
       .all<any>();
     const wps: WorkplaceRule[] = wpRows.map(parseWorkplace);
 
-    const ctx = {
+    const sig = {
       ip: clientIp(request),
       bssid: typeof b.bssid === 'string' ? b.bssid : null,
       lat: num(b.lat),
@@ -106,7 +127,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
       is_mocked: b.is_mocked === true,
       device_status: deviceStatus,
     };
-    const { wp, decision } = pickWorkplace(wps, ctx);
+    const { wp, decision } = pickWorkplace(wps, sig);
 
     const id = crypto.randomUUID();
     await env.DB.prepare(
@@ -118,11 +139,28 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
       .bind(
         id, c.tid, c.eid, wp?.id ?? null, type, now, decision.status,
         JSON.stringify(decision.reasons), JSON.stringify(decision.signals),
-        ctx.lat, ctx.lng, ctx.accuracy_m, ctx.ip,
-        typeof b.ssid === 'string' ? b.ssid.slice(0, 64) : null, ctx.bssid, deviceUid,
+        sig.lat, sig.lng, sig.accuracy_m, sig.ip,
+        typeof b.ssid === 'string' ? b.ssid.slice(0, 64) : null, sig.bssid, deviceUid,
         typeof b.note === 'string' ? b.note.slice(0, 500) : null
       )
       .run();
+
+    if (decision.status === 'flagged') {
+      ctx.waitUntil(
+        (async () => {
+          const me = await env.DB.prepare('SELECT first_name, last_name FROM employees WHERE id = ?')
+            .bind(c.eid)
+            .first<{ first_name: string; last_name: string }>();
+          await notifyEmployees(env, c.tid, await approversOf(env, c.tid, c.eid), {
+            title: 'Onay bekleyen giriş-çıkış',
+            body: `${me?.first_name} ${me?.last_name}: ${type === 'in' ? 'giriş' : 'çıkış'} doğrulanamadı (${decision.reasons
+              .map((r) => REASON_LABELS[r])
+              .join(', ')})`,
+            data: { screen: 'Review' },
+          });
+        })().catch((e) => console.error(e))
+      );
+    }
     const row = await env.DB.prepare('SELECT * FROM attendance_events WHERE id = ?').bind(id).first<EventRow>();
     return json(present(row!), 201);
   }
@@ -131,9 +169,13 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
   if (path === '/attendance/today' && request.method === 'GET') {
     const tz = await tenantTz(env, c.tid);
     const today = localDate(Math.floor(Date.now() / 1000), tz);
-    const [day] = await employeeDays(env, c, c.eid, today, today);
+    const { days } = await timesheet(env, c.tid, [c.eid], today, today, true);
     const last = await lastValidEvent(env, c.eid);
-    return json({ ...day, next_action: last?.type === 'in' ? 'out' : 'in', open_since: last?.type === 'in' ? last.ts : null });
+    return json({
+      ...days.get(c.eid)![0],
+      next_action: last?.type === 'in' ? 'out' : 'in',
+      open_since: last?.type === 'in' ? last.ts : null,
+    });
   }
 
   // Bir çalışanın geçmişi (kendisi, yöneticisi veya İK)
@@ -145,51 +187,33 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
     const from = url.searchParams.get('from') ?? addDays(to, -29);
     if (!isDate(from) || !isDate(to) || from > to) throw new HttpError(400, 'Geçersiz tarih aralığı');
     if (Date.parse(to) - Date.parse(from) > 92 * 86400_000) throw new HttpError(400, 'En fazla 92 günlük aralık');
-    return json(await employeeDays(env, c, eid, from, to));
+    const { days } = await timesheet(env, c.tid, [eid], from, to, true);
+    return json(days.get(eid));
   }
 
   // ── Yönetici / İK ────────────────────────────────────────────────────
-  // Günlük tablo: kim geldi, kim içeride, kim gelmedi
   if (path === '/attendance/daily' && request.method === 'GET') {
     requireRole(c, 'admin', 'hr', 'manager');
     const tz = await tenantTz(env, c.tid);
     const date = url.searchParams.get('date') ?? localDate(Math.floor(Date.now() / 1000), tz);
     if (!isDate(date)) throw new HttpError(400, 'Geçersiz tarih');
-    const [s, e] = dayRange(date, tz);
-    const visible = await visibleEmployeeIds(c, env);
-    const inList = visible === 'all' ? '' : `IN (${visible.map(() => '?').join(',')})`;
-    const scopeArgs = visible === 'all' ? [] : visible;
-    const { results: emps } = await env.DB.prepare(
-      `SELECT e.id, e.first_name, e.last_name, e.title, d.name AS department_name
-       FROM employees e LEFT JOIN departments d ON d.id = e.department_id
-       WHERE e.tenant_id = ? AND e.status = 'active' ${inList && `AND e.id ${inList}`} ORDER BY e.first_name, e.last_name`
-    )
-      .bind(c.tid, ...scopeArgs)
-      .all<any>();
-    const { results: evs } = await env.DB.prepare(
-      `SELECT * FROM attendance_events WHERE tenant_id = ? AND ts >= ? AND ts < ? ${inList && `AND employee_id ${inList}`} ORDER BY ts`
-    )
-      .bind(c.tid, s, e, ...scopeArgs)
-      .all<EventRow>();
-    const now = Math.floor(Date.now() / 1000);
+    const emps = await scopedEmployees(env, c);
+    const { days } = await timesheet(env, c.tid, emps.map((e) => e.id), date, date, false);
     const rows = emps.map((emp) => {
-      const mine = evs.filter((x) => x.employee_id === emp.id);
-      const valid = mine.filter((x) => x.status === 'accepted' || x.status === 'approved');
-      const sum = summarizeDay(valid, e, now);
-      return {
-        ...emp,
-        ...sum,
-        flagged: mine.filter((x) => x.status === 'flagged').length,
-        state: sum.open ? 'iceride' : sum.first_in ? 'cikti' : 'gelmedi',
-      };
+      const d = days.get(emp.id)![0];
+      return { ...emp, ...d, state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi' };
     });
+    const workday = rows[0] ? rows[0].kind === 'workday' || rows[0].kind === 'half_day' : true;
     return json({
       date,
+      kind: rows[0]?.kind ?? null,
+      holiday_name: rows[0]?.holiday_name ?? null,
       totals: {
         employees: rows.length,
         present: rows.filter((r) => r.first_in).length,
         inside: rows.filter((r) => r.open).length,
-        absent: rows.filter((r) => !r.first_in).length,
+        absent: workday ? rows.filter((r) => !r.first_in).length : 0,
+        late: rows.filter((r) => r.late_minutes > 0).length,
         flagged: rows.reduce((a, r) => a + r.flagged, 0),
       },
       rows,
@@ -217,9 +241,9 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
     requireRole(c, 'admin', 'hr', 'manager');
     const b = await readJson<Record<string, string>>(request);
     if (b.decision !== 'approve' && b.decision !== 'reject') throw new HttpError(400, 'decision: approve | reject');
-    const ev = await env.DB.prepare(`SELECT employee_id, status FROM attendance_events WHERE id = ? AND tenant_id = ?`)
+    const ev = await env.DB.prepare(`SELECT employee_id, status, type, ts FROM attendance_events WHERE id = ? AND tenant_id = ?`)
       .bind(p.id, c.tid)
-      .first<{ employee_id: string; status: string }>();
+      .first<{ employee_id: string; status: string; type: string; ts: number }>();
     if (!ev) throw new HttpError(404, 'Kayıt bulunamadı');
     if (ev.employee_id === c.eid && c.role !== 'admin') throw new HttpError(403, 'Kendi kaydınızı onaylayamazsınız');
     if (!(await canSeeEmployee(c, env, ev.employee_id))) throw new HttpError(403, 'Bu çalışanı görme yetkiniz yok');
@@ -231,6 +255,13 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
       .bind(b.decision === 'approve' ? 'approved' : 'rejected', c.uid, b.note ?? null, p.id)
       .run();
     await audit(env, c, `review_${b.decision}`, 'attendance', p.id, b);
+    ctx.waitUntil(
+      notifyEmployees(env, c.tid, [ev.employee_id], {
+        title: b.decision === 'approve' ? 'Kaydınız onaylandı' : 'Kaydınız reddedildi',
+        body: `${ev.type === 'in' ? 'Giriş' : 'Çıkış'} kaydınız yöneticiniz tarafından ${b.decision === 'approve' ? 'onaylandı' : 'reddedildi'}.`,
+        data: { screen: 'History' },
+      }).catch((e) => console.error(e))
+    );
     return json({ ok: true });
   }
 
@@ -263,4 +294,17 @@ export async function attendanceRoutes(request: Request, env: Env, path: string)
   }
 
   throw new HttpError(404, 'Bulunamadı');
+}
+
+export async function scopedEmployees(env: Env, c: Ctx) {
+  const visible = await visibleEmployeeIds(c, env);
+  const inList = visible === 'all' ? '' : `AND e.id IN (${visible.map(() => '?').join(',')})`;
+  const { results } = await env.DB.prepare(
+    `SELECT e.id, e.first_name, e.last_name, e.title, d.name AS department_name
+     FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+     WHERE e.tenant_id = ? AND e.status = 'active' ${inList} ORDER BY e.first_name, e.last_name`
+  )
+    .bind(c.tid, ...(visible === 'all' ? [] : visible))
+    .all<{ id: string; first_name: string; last_name: string; title: string | null; department_name: string | null }>();
+  return results;
 }

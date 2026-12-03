@@ -1,1 +1,4 @@
 JWT_SECRET=yerel-gelistirme-icin-uzun-rastgele-bir-deger
+CRON_SECRET=yerel-cron-anahtari
+PLATFORM_ADMIN_EMAILS=siz@ornek.com
+# EXPO_ACCESS_TOKEN=...

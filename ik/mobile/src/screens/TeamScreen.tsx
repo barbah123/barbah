@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
 import { api, Daily, DailyRow } from '../api';
 import { colors, dayLabel, duration, hhmm, todayISO } from '../theme';
 import { Badge, Card, Empty, ErrorText, Header, s } from '../ui';
@@ -35,7 +35,22 @@ export default function TeamScreen({ onBack, onOpen }: { onBack: () => void; onO
   const t = data?.totals;
   return (
     <View style={s.screen}>
-      <Header title="Ekip durumu" onBack={onBack} />
+      <Header
+        title="Ekip durumu"
+        onBack={onBack}
+        right={
+          <Pressable hitSlop={10} onPress={async () => {
+            try {
+              const { url } = await api.reports.link(date.slice(0, 7));
+              await Linking.openURL(url);
+            } catch (e: any) {
+              Alert.alert('Puantaj indirilemedi', e.message);
+            }
+          }}>
+            <Text style={{ color: colors.primary, fontWeight: '600' }}>Puantaj</Text>
+          </Pressable>
+        }
+      />
       <View style={[s.row, { justifyContent: 'space-between', padding: 16, paddingBottom: 0 }]}>
         <Pressable onPress={() => setDate(shift(date, -1))} hitSlop={10}><Text style={{ color: colors.primary, fontSize: 16 }}>‹ Önceki</Text></Pressable>
         <Text style={[s.text, { fontWeight: '700' }]}>{dayLabel(date)}</Text>
@@ -51,12 +66,20 @@ export default function TeamScreen({ onBack, onOpen }: { onBack: () => void; onO
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
         ListHeaderComponent={
           t ? (
+            <>
+            {data?.kind && data.kind !== 'workday' && (
+              <Text style={[s.sub, { textAlign: 'center', marginBottom: 8 }]}>
+                {data.holiday_name ?? (data.kind === 'weekend' ? 'Hafta sonu' : '')}
+              </Text>
+            )}
             <Card style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
               <Stat n={t.present} label="Geldi" color={colors.in} />
               <Stat n={t.inside} label="İçeride" color={colors.primary} />
               <Stat n={t.absent} label="Gelmedi" color={colors.danger} />
+              <Stat n={t.late} label="Geç" color={colors.warn} />
               <Stat n={t.flagged} label="Onay" color={colors.warn} />
             </Card>
+            </>
           ) : null
         }
         ListEmptyComponent={data ? <Empty text="Çalışan yok" /> : null}
@@ -70,8 +93,9 @@ export default function TeamScreen({ onBack, onOpen }: { onBack: () => void; onO
               <Text style={s.sub}>
                 {r.department_name ?? '—'}  ·  {hhmm(r.first_in)} – {r.open ? '…' : hhmm(r.last_out)}  ·  {duration(r.worked_seconds)}
               </Text>
-              {(r.flagged > 0 || r.missing_out) && (
+              {(r.flagged > 0 || r.missing_out || r.late_minutes > 0) && (
                 <View style={[s.row, { gap: 6, marginTop: 6 }]}>
+                  {r.late_minutes > 0 && <Badge text={`${r.late_minutes} dk geç`} color={colors.warn} />}
                   {r.missing_out && <Badge text="Çıkış eksik" color={colors.danger} />}
                   {r.flagged > 0 && <Badge text={`${r.flagged} onay bekliyor`} color={colors.warn} />}
                 </View>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "İK",
     "slug": "ik",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -12,13 +12,25 @@
         "com.apple.developer.networking.wifi-info": true
       },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
-      }
+        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.barbah.ik",
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_WIFI_STATE"],
-      "predictiveBackGestureEnabled": false
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_WIFI_STATE",
+        "POST_NOTIFICATIONS"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-secure-store",
@@ -27,7 +39,25 @@
         {
           "locationWhenInUsePermission": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
         }
-      ]
-    ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#3a5bd9"
+        }
+      ],
+      "expo-status-bar"
+    ],
+    "scheme": "ik",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "00000000-0000-0000-0000-000000000000"
+      },
+      "apiUrl": "https://ik-api.barbah.workers.dev"
+    },
+    "owner": "barbah"
   }
 }

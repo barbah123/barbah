@@ -1,4 +1,4 @@
-# İK — Personel Yönetimi ve Giriş-Çıkış (PDKS)
+# Rita — Personel Yönetimi ve Giriş-Çıkış (PDKS)
 
 Başka şirketlere abonelikle satılmak üzere tasarlanmış, **çok şirketli (SaaS)** bir İK ve
 giriş-çıkış (PDKS) ürünü. App Store ve Google Play'de tek uygulama olarak yayınlanır; her müşteri
@@ -19,7 +19,8 @@ hesap ve şirket silme, platform yönetim uçları, yasal sayfalar.
 ```
 ik/
 ├─ backend/   Cloudflare Workers + D1 (SQLite) — REST API, TypeScript
-└─ mobile/    Expo (React Native) — tek kod tabanı, iOS + Android
+├─ mobile/    Expo (React Native) — tek kod tabanı, iOS + Android
+└─ web/       Vite + React — web yönetim paneli (tasarım; şimdilik örnek veriyle)
 ```
 
 ## Alınan kararlar
@@ -183,6 +184,19 @@ npm run typecheck
 cd ik/mobile
 npm install
 EXPO_PUBLIC_API_URL=http://<bilgisayar-ip>:8787 npx expo start
+```
+
+Sunucusuz önizleme (örnek verili demo, tarayıcıda):
+
+```bash
+cd ik/mobile
+EXPO_PUBLIC_DEMO=1 npx expo start --web     # parola fark etmez: barbah@arita.com.tr / ayse@… / can@…
+```
+
+```bash
+cd ik/web
+npm install
+npm run dev            # http://localhost:5173
 ```
 
 **Not:** Bildirimler ve iOS Wi-Fi BSSID okuma Expo Go'da çalışmaz; development build gerekir

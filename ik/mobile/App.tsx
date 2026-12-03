@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -81,6 +81,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
+      <WebFrame>
       <NavigationContainer ref={nav}>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           {!me ? (
@@ -147,6 +148,17 @@ export default function App() {
           )}
         </Stack.Navigator>
       </NavigationContainer>
+      </WebFrame>
     </SafeAreaProvider>
+  );
+}
+
+// Web önizlemesinde masaüstünde telefon genişliğinde ortala
+function WebFrame({ children }: { children: React.ReactNode }) {
+  if (Platform.OS !== 'web') return <>{children}</>;
+  return (
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: '#dfe7e4' }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 430, backgroundColor: colors.bg, overflow: 'hidden' }}>{children}</View>
+    </View>
   );
 }

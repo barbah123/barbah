@@ -1,17 +1,22 @@
 export { APP_VERSION } from './config';
 
+// Rita marka paleti (arita logosu) — web panelindeki tokens.css ile aynı değerler
 export const colors = {
-  bg: '#f4f6fb',
+  bg: '#f4f6f5',
   card: '#ffffff',
-  text: '#1c2333',
-  sub: '#6b7489',
-  border: '#e2e6ef',
-  primary: '#3a5bd9',
+  text: '#1c2321',
+  sub: '#5c6b65',
+  border: '#e1e7e4',
+  primary: '#2b5a82',      // lacivert
   primaryText: '#ffffff',
-  in: '#1f9d63',
-  out: '#d9534f',
-  warn: '#e0a100',
-  danger: '#d9534f',
+  accent: '#37a0bc',       // turkuaz
+  accentText: '#1e7d96',
+  accentTint: '#e4f2f6',
+  in: '#1e7d96',           // giriş / onaylı
+  out: '#2b5a82',          // çıkış
+  warn: '#b45309',
+  warnTint: '#fdf1e3',
+  danger: '#b42318',
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');

@@ -18,6 +18,6 @@ crons = ["*/5 * * * *"]
 
 # Mağaza sayfaları ve yasal metinlerde görünen bilgiler (herkese açık)
 [vars]
-APP_NAME = "İK"
+APP_NAME = "Rita"
 LEGAL_ENTITY = ""
 SUPPORT_EMAIL = ""

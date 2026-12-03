@@ -3,13 +3,14 @@
 import NetInfo, { NetInfoStateType } from '@react-native-community/netinfo';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from './storage';
 import { Platform } from 'react-native';
+import { DEMO } from './config';
 
 const DEVICE_KEY = 'ik_device_uid';
 
 // iOS'ta (B)SSID okumak için "Access WiFi Information" yetkisi + konum izni gerekir.
-NetInfo.configure({ shouldFetchWiFiSSID: true });
+if (Platform.OS !== 'web') NetInfo.configure({ shouldFetchWiFiSSID: true });
 
 function uuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -20,10 +21,10 @@ function uuid(): string {
 
 // Uygulama kurulumuna özgü kalıcı kimlik (telefonun MAC'i değil; işletim sistemleri MAC'i uygulamalara vermez).
 export async function getDeviceUid(): Promise<string> {
-  let id = await SecureStore.getItemAsync(DEVICE_KEY);
+  let id = await SecureStore.getItem(DEVICE_KEY);
   if (!id) {
     id = uuid();
-    await SecureStore.setItemAsync(DEVICE_KEY, id);
+    await SecureStore.setItem(DEVICE_KEY, id);
   }
   return id;
 }
@@ -42,6 +43,7 @@ export interface WifiInfo {
 }
 
 export async function readWifi(): Promise<WifiInfo> {
+  if (DEMO) return { connected: true, ssid: 'Arita-Ofis', bssid: 'a4:2b:b0:11:22:33' };
   const s = await NetInfo.fetch('wifi');
   if (s.type !== NetInfoStateType.wifi || !s.isConnected) return { connected: false, ssid: null, bssid: null };
   const bssid = s.details?.bssid ?? null;
@@ -67,6 +69,7 @@ export async function ensureLocationPermission(): Promise<boolean> {
 }
 
 export async function readLocation(): Promise<LocationFix | null> {
+  if (DEMO) return { lat: 40.9904, lng: 29.0289, accuracy_m: 12, is_mocked: false };
   if (!(await ensureLocationPermission())) return null;
   try {
     const pos = await Promise.race([

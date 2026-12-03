@@ -60,7 +60,7 @@ async function createInvite(env: Env, c: Ctx, employeeId: string, role: Role) {
     code,
     expires_at,
     share_text:
-      `Merhaba ${emp?.first_name ?? ''}, ${c.tenant_name} giriş-çıkış uygulamasına davet edildin.\n` +
+      `Merhaba ${emp?.first_name ?? ''}, ${c.tenant_name} adına Rita uygulamasına davet edildin.\n` +
       `1) Uygulamayı App Store / Google Play'den indir\n2) "Aktivasyon kodum var" seçeneğine dokun\n` +
       `3) Kodun: ${code} (7 gün geçerli)`,
   };

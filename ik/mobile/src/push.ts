@@ -6,8 +6,9 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { api } from './api';
+import { DEMO } from './config';
 
-Notifications.setNotificationHandler({
+if (Platform.OS !== 'web') Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
@@ -21,7 +22,7 @@ let currentToken: string | null = null;
 export type PushState = 'granted' | 'denied' | 'unsupported' | 'error';
 
 export async function registerForPush(): Promise<PushState> {
-  if (!Device.isDevice) return 'unsupported';
+  if (DEMO || Platform.OS === 'web' || !Device.isDevice) return 'unsupported';
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -54,6 +55,7 @@ export async function unregisterPush() {
 
 // Bildirime dokunulunca açılacak ekran (sunucu data.screen gönderir)
 export function onNotificationTap(handler: (screen: string | undefined) => void) {
+  if (Platform.OS === 'web') return () => {};
   const sub = Notifications.addNotificationResponseReceivedListener((r) => {
     handler(r.notification.request.content.data?.screen as string | undefined);
   });

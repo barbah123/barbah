@@ -1,6 +1,7 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from './storage';
 
-import { API_URL as BASE_URL } from './config';
+import { API_URL as BASE_URL, DEMO } from './config';
+import { createDemoApi } from './demo';
 const TOKEN_KEY = 'ik_token';
 
 export type Role = 'admin' | 'hr' | 'manager' | 'employee';
@@ -197,7 +198,7 @@ export function setUnauthorizedHandler(fn: () => void) {
 }
 
 async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  const token = await SecureStore.getItem(TOKEN_KEY);
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
@@ -225,15 +226,15 @@ const q = (params: Record<string, string | undefined>) => {
   return s ? `?${s}` : '';
 };
 
-export const api = {
+const realApi = {
   auth: {
     async login(email: string, password: string) {
       const r = await request<{ token: string }>('/auth/login', { method: 'POST', body: { email, password } });
-      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+      await SecureStore.setItem(TOKEN_KEY, r.token);
     },
     async setup(body: { company_name: string; first_name: string; last_name: string; email: string; password: string; accept_terms: boolean }) {
       const r = await request<{ token: string }>('/auth/setup', { method: 'POST', body });
-      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+      await SecureStore.setItem(TOKEN_KEY, r.token);
     },
     inviteInfo: (code: string) =>
       request<{ company: string; first_name: string; last_name: string; email: string | null; is_reset: boolean }>(
@@ -241,10 +242,10 @@ export const api = {
       ),
     async acceptInvite(body: { code: string; password: string; email?: string }) {
       const r = await request<{ token: string }>('/auth/accept-invite', { method: 'POST', body });
-      await SecureStore.setItemAsync(TOKEN_KEY, r.token);
+      await SecureStore.setItem(TOKEN_KEY, r.token);
     },
-    logout: () => SecureStore.deleteItemAsync(TOKEN_KEY),
-    hasSession: async () => !!(await SecureStore.getItemAsync(TOKEN_KEY)),
+    logout: () => SecureStore.deleteItem(TOKEN_KEY),
+    hasSession: async () => !!(await SecureStore.getItem(TOKEN_KEY)),
   },
   me: () => request<Me>('/me'),
   consent: {
@@ -308,3 +309,5 @@ export const api = {
         : request<{ id: string }>('/workplaces', { method: 'POST', body: w }),
   },
 };
+
+export const api: typeof realApi = DEMO ? (createDemoApi() satisfies typeof realApi) : realApi;

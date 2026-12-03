@@ -1,0 +1,279 @@
+// Demo API: sunucu olmadan, telefonda/tarayıcıda örnek verilerle gezilebilen önizleme.
+// Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
+import type {
+  AttendanceEvent, Daily, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  PunchInput, Role, TenantSettings, Today, Workplace,
+} from './api';
+import { defaultDemoKvkk } from './demoText';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const at = (date: string, h: number, m: number) => {
+  const [y, mo, d] = date.split('-').map(Number);
+  return Math.floor(new Date(y, mo - 1, d, h, m).getTime() / 1000);
+};
+const nowS = () => Math.floor(Date.now() / 1000);
+const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
+const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 180));
+let seq = 1000;
+const id = () => `d${++seq}`;
+
+const DEPTS: Department[] = [
+  { id: 'dep-urun', name: 'Ürün', employee_count: 0 },
+  { id: 'dep-yaz', name: 'Yazılım', employee_count: 0 },
+  { id: 'dep-sat', name: 'Satış', employee_count: 0 },
+  { id: 'dep-ik', name: 'İK', employee_count: 0 },
+];
+
+type Emp = EmployeeDetail & { arrive: number; leave: number };
+const mk = (eid: string, first: string, last: string, title: string, dep: string, role: Role | null, arrive: number, leave: number): Emp => ({
+  id: eid, first_name: first, last_name: last, title, department_id: dep,
+  department_name: DEPTS.find((d) => d.id === dep)!.name, status: 'active', role,
+  email: `${first.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c]!)}@arita.com.tr`,
+  phone: '+90 5xx xxx xx xx', hire_date: '2024-03-14', manager_name: role === 'admin' ? null : 'Barbah Yönetici',
+  workplace_name: 'Merkez Ofis', login_email: role ? 'x' : null, termination_date: null,
+  has_account: role ? 1 : 0, invite_pending: role ? 0 : 1, arrive, leave,
+});
+
+const emps: Emp[] = [
+  mk('e-barbah', 'Barbah', 'Yönetici', 'Genel Müdür', 'dep-ik', 'admin', 8 * 60 + 40, 18 * 60 + 30),
+  mk('e-ayse', 'Ayşe', 'Çelik', 'Ürün Yöneticisi', 'dep-urun', 'manager', 8 * 60 + 52, 18 * 60 + 5),
+  mk('e-can', 'Can', 'Öztürk', 'Yazılım Geliştirici', 'dep-yaz', 'employee', 9 * 60 + 3, 18 * 60 + 15),
+  mk('e-elif', 'Elif', 'Kaya', 'Yazılım Geliştirici', 'dep-yaz', 'employee', 9 * 60 + 25, 18 * 60 + 40),
+  mk('e-mert', 'Mert', 'Demir', 'Satış Uzmanı', 'dep-sat', 'employee', 8 * 60 + 47, 17 * 60 + 58),
+  mk('e-zeynep', 'Zeynep', 'Tekin', 'Satış Uzmanı', 'dep-sat', null, 8 * 60 + 58, 18 * 60 + 2),
+  mk('e-selin', 'Selin', 'Arslan', 'İK Uzmanı', 'dep-ik', 'hr', 8 * 60 + 55, 18 * 60),
+];
+for (const d of DEPTS) d.employee_count = emps.filter((e) => e.department_id === d.id).length;
+
+const tenant: TenantSettings = {
+  id: 't-arita', name: 'Arita', timezone: 'Europe/Istanbul', workdays: [1, 2, 3, 4, 5],
+  work_start: '09:00', work_end: '18:00', late_tolerance_min: 10,
+  morning_reminder_enabled: true, morning_reminder_time: '08:45',
+  evening_reminder_enabled: true, evening_reminder_time: '18:00',
+  kvkk_version: 1, kvkk_custom: false, plan: 'trial', plan_name: 'Deneme (30 gün)',
+  subscription_status: 'trialing', seat_limit: 25, active_employees: emps.length,
+  trial_ends_at: nowS() + 24 * 86400, current_period_end: null,
+};
+
+const workplace: Workplace = {
+  id: 'wp-1', name: 'Merkez Ofis', address: 'Kadıköy, İstanbul', lat: 40.990321, lng: 29.028812,
+  radius_m: 150, allowed_ips: ['85.105.12.34'], wifi_bssids: ['a4:2b:b0:11:22:33', 'a4:2b:b0:11:22:34'],
+  require_device_binding: true,
+};
+
+const okSignals = { ip_match: true, bssid_match: true, gps: { distance_m: 22, accuracy_m: 12, within: true }, device: 'approved', mocked: false };
+const ev = (employee_id: string, type: 'in' | 'out', ts: number, extra: Partial<AttendanceEvent> = {}): AttendanceEvent => ({
+  id: id(), employee_id, type, ts, status: 'accepted', source: 'app', reasons: [], reason_labels: [],
+  signals: okSignals, note: null, ...extra,
+});
+
+// Son 30 günün kayıtları (hafta içi), bugün dahil — bugün bazıları içeride, biri gelmedi, biri geç.
+const events: AttendanceEvent[] = [];
+const today = iso(new Date());
+const minNow = new Date().getHours() * 60 + new Date().getMinutes();
+for (let i = 30; i >= 0; i--) {
+  const d = new Date();
+  d.setDate(d.getDate() - i);
+  if (d.getDay() === 0 || d.getDay() === 6) continue;
+  const date = iso(d);
+  emps.forEach((e, k) => {
+    if (e.id === 'e-barbah' && i === 0) return; // kullanıcının kendisi bugün henüz giriş yapmadı
+    if (i === 0 && e.id === 'e-mert') return; // bugün gelmedi
+    if ((i + k) % 11 === 0) return; // ara sıra izin/devamsızlık
+    const jitter = ((i * 7 + k * 13) % 15) - 6;
+    const arrive = e.arrive + jitter + (i === 0 && e.id === 'e-elif' ? 20 : 0);
+    if (i === 0 && arrive > minNow) return;
+    events.push(ev(e.id, 'in', at(date, Math.floor(arrive / 60), arrive % 60)));
+    const leave = e.leave - jitter;
+    if (i > 0 || leave < minNow) events.push(ev(e.id, 'out', at(date, Math.floor(leave / 60), leave % 60)));
+  });
+}
+// Onay bekleyen iki kayıt
+const can = events.filter((x) => x.employee_id === 'e-can').pop();
+if (can) Object.assign(can, {
+  status: 'flagged', reasons: ['konum_dogrulanamadi'], reason_labels: ['Şirket ağı / konumu doğrulanamadı'],
+  signals: { ip_match: false, bssid_match: false, gps: { distance_m: 2350, accuracy_m: 18, within: false }, device: 'approved', mocked: false },
+});
+const elif = events.filter((x) => x.employee_id === 'e-elif').pop();
+if (elif) Object.assign(elif, {
+  status: 'flagged', reasons: ['cihaz_onaysiz'], reason_labels: ['Cihaz onaylı değil'],
+  signals: { ...okSignals, device: 'pending' },
+});
+
+const devices: Device[] = [
+  { id: 'dev-1', employee_id: 'e-mert', employee_name: 'Mert Demir', platform: 'ios', model: 'Apple iPhone 16', status: 'pending', created_at: nowS() - 3 * 3600 },
+];
+
+const valid = (x: AttendanceEvent) => x.status === 'accepted' || x.status === 'approved';
+
+function buildDay(eid: string, date: string, withEvents: boolean): Day {
+  const s = at(date, 0, 0), e = s + 86400;
+  const mine = events.filter((x) => x.employee_id === eid && x.ts >= s && x.ts < e).sort((a, b) => a.ts - b.ts);
+  let worked = 0, open: number | null = null, first: number | null = null, last: number | null = null;
+  for (const x of mine.filter(valid)) {
+    if (x.type === 'in') { first ??= x.ts; open ??= x.ts; }
+    else { last = x.ts; if (open !== null) { worked += x.ts - open; open = null; } }
+  }
+  const ongoing = open !== null && date === today;
+  if (ongoing) worked += nowS() - open!;
+  const dow = new Date(s * 1000).getDay();
+  const weekend = dow === 0 || dow === 6;
+  const firstMin = first ? new Date(first * 1000).getHours() * 60 + new Date(first * 1000).getMinutes() : 0;
+  return {
+    date, kind: weekend ? 'weekend' : 'workday', holiday_name: null,
+    late_minutes: first && !weekend && firstMin > 9 * 60 + tenant.late_tolerance_min ? firstMin - 9 * 60 : 0,
+    first_in: first, last_out: last, worked_seconds: worked, open: ongoing,
+    missing_out: open !== null && !ongoing, flagged: mine.filter((x) => x.status === 'flagged').length,
+    events: withEvents ? mine : [],
+  };
+}
+
+const lastValid = (eid: string) => events.filter((x) => x.employee_id === eid && valid(x)).sort((a, b) => b.ts - a.ts)[0];
+const name = (eid: string) => { const e = emps.find((x) => x.id === eid)!; return `${e.first_name} ${e.last_name}`; };
+
+let session: string | null = null;  // employee id
+let consented = new Set<string>();
+const code = () => Array.from({ length: 10 }, () => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 31)]).join('').replace(/^(.{4})(.{4})/, '$1-$2-');
+const invite = (eid: string): Invite => {
+  const c = code();
+  return {
+    code: c, expires_at: nowS() + 7 * 86400,
+    share_text: `Merhaba ${emps.find((e) => e.id === eid)?.first_name}, Arita giriş-çıkış için Rita uygulamasına davet edildin.\n1) Rita'yı App Store / Google Play'den indir\n2) "Aktivasyon kodum var" seçeneğine dokun\n3) Kodun: ${c} (7 gün geçerli)`,
+  };
+};
+
+function meFor(eid: string): Me {
+  const e = emps.find((x) => x.id === eid)!;
+  return {
+    id: e.id, user_id: 'u-' + e.id, first_name: e.first_name, last_name: e.last_name, email: e.email, title: e.title,
+    role: e.role ?? 'employee', company_name: tenant.name, department_name: e.department_name, workplace_id: workplace.id,
+    workplace_name: workplace.name, login_email: e.email!, plan: tenant.plan, subscription_status: tenant.subscription_status,
+    subscription_ok: true, trial_ends_at: tenant.trial_ends_at, kvkk_required: !consented.has(eid), is_platform_admin: false,
+  };
+}
+const me = () => { if (!session) throw fail(401, 'Oturum gerekli'); return session; };
+
+export function createDemoApi() {
+  return {
+    auth: {
+      async login(email: string, _password: string) {
+        const e = emps.find((x) => x.email === email.trim().toLowerCase() && x.role);
+        if (!e) throw fail(401, 'Demo: barbah@arita.com.tr (yönetici) veya ayse@arita.com.tr (müdür), can@arita.com.tr (çalışan) ile girin — parola fark etmez.');
+        session = e.id;
+        await wait(null);
+      },
+      async setup(_b: { company_name: string; first_name: string; last_name: string; email: string; password: string; accept_terms: boolean }) {
+        session = 'e-barbah';
+        await wait(null);
+      },
+      inviteInfo: async (_code: string) => wait({ company: 'Arita', first_name: 'Zeynep', last_name: 'Tekin', email: 'zeynep@arita.com.tr' as string | null, is_reset: false }),
+      async acceptInvite(_b: { code: string; password: string; email?: string }) {
+        const z = emps.find((x) => x.id === 'e-zeynep')!;
+        z.role = 'employee'; z.has_account = 1; z.invite_pending = 0; z.login_email = z.email;
+        session = z.id;
+        await wait(null);
+      },
+      logout: async () => { session = null; },
+      hasSession: async () => !!session,
+    },
+    me: async () => wait(meFor(me())),
+    consent: {
+      get: async () => wait({ version: 1, text: defaultDemoKvkk }),
+      accept: async (_v: number) => { consented.add(me()); return wait({}); },
+    },
+    account: {
+      changePassword: async (_a: string, b: string) => { if (b.length < 8) throw fail(400, 'Parola en az 8 karakter olmalı'); return wait({}); },
+      delete: async (_p: string) => { session = null; return wait({}); },
+      setPushToken: async (_t: string, _p: string) => wait({}),
+      clearPushToken: async (_t?: string) => wait({}),
+    },
+    tenant: {
+      get: async () => wait({ ...tenant }),
+      update: async (b: Partial<TenantSettings>) => wait(Object.assign(tenant, b) && { ...tenant }),
+      delete: async (_p: string, _n: string) => { throw fail(403, 'Demo şirket silinemez'); },
+    },
+    reports: {
+      link: async (_m: string): Promise<{ url: string }> => { throw fail(400, 'Önizlemede Excel indirme kapalı'); },
+    },
+    network: async () => wait({ ip: '85.105.12.34' as string | null }),
+    devices: {
+      register: async (_b: { device_uid: string; platform: string; model: string | null }) => wait({ id: 'dev-me', status: 'approved' as Device['status'] }),
+      list: async (status?: string) => wait(devices.filter((d) => !status || d.status === status)),
+      approve: async (did: string) => { devices.find((d) => d.id === did)!.status = 'approved'; return wait({}); },
+      revoke: async (did: string) => { devices.find((d) => d.id === did)!.status = 'revoked'; return wait({}); },
+    },
+    attendance: {
+      async punch(b: PunchInput): Promise<AttendanceEvent> {
+        const eid = me();
+        const last = lastValid(eid);
+        const type = b.type ?? (last?.type === 'in' ? 'out' : 'in');
+        if (last && nowS() - last.ts < 60) throw fail(429, 'Çok sık deneme; bir dakika bekleyin');
+        const x = ev(eid, type, nowS());
+        events.push(x);
+        return wait(x);
+      },
+      async today(): Promise<Today> {
+        const eid = me();
+        const last = lastValid(eid);
+        return wait({ ...buildDay(eid, today, true), next_action: last?.type === 'in' && buildDay(eid, today, false).open ? 'out' : 'in', open_since: null });
+      },
+      async history(p: { employee_id?: string; from?: string; to?: string } = {}): Promise<Day[]> {
+        const eid = p.employee_id ?? me();
+        const out: Day[] = [];
+        for (let i = 0; i < 30; i++) { const d = new Date(); d.setDate(d.getDate() - i); out.push(buildDay(eid, iso(d), true)); }
+        return wait(out);
+      },
+      async daily(date = today): Promise<Daily> {
+        const rows: DailyRow[] = emps.map((e) => {
+          const d = buildDay(e.id, date, false);
+          return {
+            id: e.id, first_name: e.first_name, last_name: e.last_name, title: e.title, department_name: e.department_name,
+            first_in: d.first_in, last_out: d.last_out, worked_seconds: d.worked_seconds, open: d.open,
+            missing_out: d.missing_out, flagged: d.flagged, late_minutes: d.late_minutes, kind: d.kind,
+            state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi',
+          };
+        });
+        const work = rows[0]?.kind === 'workday';
+        return wait({
+          date, kind: rows[0]?.kind ?? null, holiday_name: null, rows,
+          totals: {
+            employees: rows.length, present: rows.filter((r) => r.first_in).length, inside: rows.filter((r) => r.open).length,
+            absent: work ? rows.filter((r) => !r.first_in).length : 0, late: rows.filter((r) => r.late_minutes > 0).length,
+            flagged: rows.reduce((a, r) => a + r.flagged, 0),
+          },
+        });
+      },
+      review: async () => wait(events.filter((x) => x.status === 'flagged').map((x) => ({ ...x, employee_name: name(x.employee_id) }))),
+      decide: async (eid: string, decision: 'approve' | 'reject') => {
+        events.find((x) => x.id === eid)!.status = decision === 'approve' ? 'approved' : 'rejected';
+        return wait({});
+      },
+    },
+    employees: {
+      list: async (p: { q?: string; status?: string } = {}) =>
+        wait(emps.filter((e) => !p.q || `${e.first_name} ${e.last_name} ${e.title}`.toLocaleLowerCase('tr').includes(p.q.toLocaleLowerCase('tr'))) as Employee[]),
+      async create(b: Record<string, unknown>) {
+        const e = mk(id(), String(b.first_name), String(b.last_name), String(b.title ?? ''), String(b.department_id ?? 'dep-yaz'), null, 9 * 60, 18 * 60);
+        e.email = (b.email as string) || null;
+        emps.push(e);
+        return wait({ id: e.id, invite: invite(e.id) as Invite | null });
+      },
+      get: async (eid: string) => wait({ ...emps.find((e) => e.id === eid)! } as EmployeeDetail),
+      update: async (eid: string, b: Record<string, unknown>) => { Object.assign(emps.find((e) => e.id === eid)!, b); return wait({}); },
+      invite: async (eid: string, _r?: Role) => wait(invite(eid)),
+      terminate: async (eid: string, date: string, _reason: string) => {
+        Object.assign(emps.find((e) => e.id === eid)!, { status: 'passive', termination_date: date });
+        return wait({});
+      },
+    },
+    departments: {
+      list: async () => wait(DEPTS),
+      create: async (n: string) => { const d = { id: id(), name: n, employee_count: 0 }; DEPTS.push(d); return wait({ id: d.id }); },
+    },
+    workplaces: {
+      list: async () => wait([workplace]),
+      save: async (w: Partial<Workplace> & { name: string }) => { Object.assign(workplace, w); return wait({ id: workplace.id }); },
+    },
+  };
+}

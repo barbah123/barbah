@@ -17,7 +17,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 export async function legalRoutes(request: Request, env: Env, path: string): Promise<Response> {
   const entity = esc(env.LEGAL_ENTITY || '[Hizmet sağlayıcı unvanı]');
   const mail = esc(env.SUPPORT_EMAIL || '[destek e-postası]');
-  const app = esc(env.APP_NAME || 'İK');
+  const app = esc(env.APP_NAME || 'Rita');
 
   if (path === '/legal/privacy') {
     return page(`${app} — Gizlilik Politikası`, `

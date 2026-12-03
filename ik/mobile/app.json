@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "İK",
-    "slug": "ik",
+    "name": "Rita",
+    "slug": "rita",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.barbah.ik",
+      "bundleIdentifier": "com.barbah.rita",
       "entitlements": {
         "com.apple.developer.networking.wifi-info": true
       },
@@ -18,7 +18,7 @@
       "buildNumber": "1"
     },
     "android": {
-      "package": "com.barbah.ik",
+      "package": "com.barbah.rita",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
@@ -43,12 +43,12 @@
       [
         "expo-notifications",
         {
-          "color": "#3a5bd9"
+          "color": "#2b5a82"
         }
       ],
       "expo-status-bar"
     ],
-    "scheme": "ik",
+    "scheme": "rita",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -58,6 +58,12 @@
       },
       "apiUrl": "https://ik-api.barbah.workers.dev"
     },
-    "owner": "barbah"
+    "owner": "barbah",
+    "web": {
+      "name": "Rita",
+      "shortName": "Rita",
+      "themeColor": "#2b5a82",
+      "backgroundColor": "#f4f6f5"
+    }
   }
 }

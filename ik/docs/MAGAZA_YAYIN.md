@@ -23,9 +23,9 @@ eas init                       # app.json'daki extra.eas.projectId'yi gerçek ID
 ```
 
 `app.json` içinde kontrol edilecekler:
-- `ios.bundleIdentifier` / `android.package`: `com.barbah.ik`. Marka belli olunca değiştirin; **ilk
+- `ios.bundleIdentifier` / `android.package`: `com.barbah.rita`. **İlk
   yayından sonra değiştirilemez.**
-- `name`: Mağazada görünen ad. Marka adı belirlenince güncelleyin.
+- `name`: Mağazada görünen ad ("Rita").
 - `extra.apiUrl` ve `eas.json` içindeki `EXPO_PUBLIC_API_URL`: Üretim API adresi.
 
 ## 2. Bildirim altyapısı
@@ -34,7 +34,7 @@ eas init                       # app.json'daki extra.eas.projectId'yi gerçek ID
 Push Notifications service key?" sorusuna *Evet*). Ek bir adım yok.
 
 **Android (FCM):**
-1. Firebase Console → proje oluştur → Android uygulaması ekle (paket: `com.barbah.ik`) →
+1. Firebase Console → proje oluştur → Android uygulaması ekle (paket: `com.barbah.rita`) →
    `google-services.json` dosyasını indir → `ik/mobile/` içine koy.
 2. `app.json` → `android.googleServicesFile: "./google-services.json"` ekle.
 3. Firebase → Proje ayarları → Hizmet hesapları → yeni özel anahtar (JSON) oluştur.

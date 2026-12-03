@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { api } from '../api';
-import { LEGAL } from '../config';
+import { APP_NAME, DEMO, LEGAL } from '../config';
 import { APP_VERSION, colors } from '../theme';
 import { Button, Card, ErrorText, Input, s } from '../ui';
 
@@ -9,7 +9,9 @@ type Mode = 'login' | 'invite' | 'setup';
 
 export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
   const [mode, setMode] = useState<Mode>('login');
-  const [f, setF] = useState({ company_name: '', first_name: '', last_name: '', email: '', password: '', code: '' });
+  const [f, setF] = useState({
+    company_name: '', first_name: '', last_name: '', email: DEMO ? 'barbah@arita.com.tr' : '', password: DEMO ? 'demo1234' : '', code: '',
+  });
   const [terms, setTerms] = useState(false);
   const [invite, setInvite] = useState<Awaited<ReturnType<typeof api.auth.inviteInfo>> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,7 +65,8 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Text style={{ fontSize: 30, fontWeight: '800', color: colors.text, textAlign: 'center' }}>İK</Text>
+      <Image source={require('../../assets/arita-logo.jpg')} style={{ width: 150, height: 99, alignSelf: 'center' }} resizeMode="contain" />
+      <Text style={{ fontSize: 30, fontWeight: '800', color: colors.primary, textAlign: 'center' }}>{APP_NAME}</Text>
       <Text style={[s.sub, { textAlign: 'center', marginBottom: 24, marginTop: 4 }]}>{title}</Text>
 
       {mode === 'setup' && (
@@ -120,6 +123,15 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
         </Pressable>
       )}
 
+      {DEMO && mode === 'login' && (
+        <Card style={{ backgroundColor: colors.accentTint, borderColor: colors.accent }}>
+          <Text style={[s.text, { fontWeight: '700', color: colors.primary }]}>Önizleme (demo)</Text>
+          <Text style={s.sub}>
+            Örnek verilerle çalışır, parola fark etmez. Yönetici: barbah@arita.com.tr · Müdür: ayse@arita.com.tr ·
+            Çalışan: can@arita.com.tr
+          </Text>
+        </Card>
+      )}
       <ErrorText text={error} />
       <Button title={button} onPress={submit} loading={loading} disabled={mode === 'setup' && !terms} />
 

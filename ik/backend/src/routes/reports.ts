@@ -5,25 +5,27 @@ import { localClock } from '../lib/calendar.ts';
 import { can, requirePerm } from '../lib/permissions.ts';
 import { HttpError, corsHeaders, json, readJson } from '../lib/http.ts';
 import { signJWT, verifyJWT, type Claims } from '../lib/jwt.ts';
-import { addDays } from '../lib/time.ts';
+import { isDue, monthRange, sha256hex, snapshotOf, statusOf, STATUS_TR, totalsOf, type SignoffStatus } from '../lib/signoff.ts';
+import { latestSignoffs } from './timesheets.ts';
 import { scopedEmployees, timesheet } from './attendance.ts';
 
 const KIND_TR: Record<string, string> = { workday: 'İş günü', half_day: 'Yarım gün', weekend: 'Hafta sonu', holiday: 'Resmi tatil' };
 const DOW_TR = ['', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-function monthRange(month: string): [string, string] {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'month YYYY-AA olmalı');
-  const from = `${month}-01`;
-  const next = new Date(`${from}T00:00:00Z`);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return [from, addDays(next.toISOString().slice(0, 10), -1)];
-}
-
 async function build(env: Env, c: Ctx | Claims, month: string) {
   const [from, to] = monthRange(month);
   const emps = await scopedEmployees(env, c as Ctx);
   const { cal, days } = await timesheet(env, c.tid, emps.map((e) => e.id), from, to, false);
-  return { from, to, cal, emps, days };
+  const today = localClock(Math.floor(Date.now() / 1000), cal.timezone).date;
+  // Her çalışanın aylık onay durumu: son onaydaki iz ile bugünkü verinin izi karşılaştırılır
+  const signed = await latestSignoffs(env, c.tid, month);
+  const signoff = new Map<string, { status: SignoffStatus; at: number | null; note: string | null }>();
+  for (const e of emps) {
+    const latest = signed.get(e.id) ?? null;
+    const hash = await sha256hex(JSON.stringify(snapshotOf(e.id, month, days.get(e.id)!)));
+    signoff.set(e.id, { status: statusOf(latest, hash, isDue(month, today)), at: latest?.created_at ?? null, note: latest?.decision === 'disputed' ? latest.note : null });
+  }
+  return { from, to, cal, emps, days, today, signoff };
 }
 
 function csvCell(v: unknown): string {
@@ -54,9 +56,9 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
       .first();
     if (!ok) throw new HttpError(401, 'Hesap etkin değil');
 
-    const { cal, emps, days } = await build(env, claims, claims.month);
+    const { cal, emps, days, signoff } = await build(env, claims, claims.month);
     const header = ['Çalışan', 'Birim', 'Unvan', 'Tarih', 'Gün', 'Gün türü', 'Tatil', 'İlk giriş', 'Son çıkış',
-      'Çalışılan (saat)', 'Geç kalma (dk)', 'Durum', 'Onay bekleyen'];
+      'Çalışılan (saat)', 'Geç kalma (dk)', 'Durum', 'Onay bekleyen', 'Çalışan aylık onayı', 'Onay zamanı'];
     const lines = [header.map(csvCell).join(';')];
     const hhmm = (ts: number | null) => {
       if (!ts) return '';
@@ -64,7 +66,13 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
       return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     };
     const today = localClock(Math.floor(Date.now() / 1000), cal.timezone).date;
+    const stamp = (ts: number | null) => {
+      if (!ts) return '';
+      const l = localClock(ts, cal.timezone);
+      return `${l.date} ${String(Math.floor(l.minutes / 60)).padStart(2, '0')}:${String(l.minutes % 60).padStart(2, '0')}`;
+    };
     for (const e of emps) {
+      const so = signoff.get(e.id)!;
       for (const d of [...days.get(e.id)!].reverse()) {
         if (d.date > today) continue; // gelecek günler puantaja yazılmaz
         const working = d.kind === 'workday' || d.kind === 'half_day';
@@ -74,7 +82,7 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
           DOW_TR[new Date(`${d.date}T12:00:00Z`).getUTCDay() || 7], KIND_TR[d.kind], d.holiday_name,
           hhmm(d.first_in), hhmm(d.last_out),
           d.worked_seconds ? (d.worked_seconds / 3600).toFixed(2).replace('.', ',') : '',
-          d.late_minutes || '', state, d.flagged || '',
+          d.late_minutes || '', state, d.flagged || '', STATUS_TR[so.status], stamp(so.at),
         ].map(csvCell).join(';'));
       }
     }
@@ -102,25 +110,11 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
   // Aylık özet (çalışan başına)
   if (path === '/reports/attendance' && request.method === 'GET') {
     const month = url.searchParams.get('month') ?? new Date().toISOString().slice(0, 7);
-    const { from, to, cal, emps, days } = await build(env, c, month);
-    const today = localClock(Math.floor(Date.now() / 1000), cal.timezone).date;
+    const { from, to, emps, days, today, signoff } = await build(env, c, month);
     return json({
-      month, from, to,
-      rows: emps.map((e) => {
-        const ds = days.get(e.id)!.filter((d) => d.date <= today);
-        const working = ds.filter((d) => d.kind === 'workday' || d.kind === 'half_day');
-        return {
-          ...e,
-          worked_seconds: ds.reduce((a, d) => a + d.worked_seconds, 0),
-          days_present: ds.filter((d) => d.first_in).length,
-          workdays: working.length,
-          days_absent: working.filter((d) => !d.first_in).length,
-          late_days: ds.filter((d) => d.late_minutes > 0).length,
-          late_minutes: ds.reduce((a, d) => a + d.late_minutes, 0),
-          missing_out: ds.filter((d) => d.missing_out).length,
-          flagged: ds.reduce((a, d) => a + d.flagged, 0),
-        };
-      }),
+      month, from, to, today,
+      due: isDue(month, today),
+      rows: emps.map((e) => ({ ...e, ...totalsOf(days.get(e.id)!, today), signoff: signoff.get(e.id) })),
     });
   }
 

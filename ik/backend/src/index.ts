@@ -3,6 +3,7 @@ import { authRoutes } from './routes/auth.ts';
 import { departmentRoutes } from './routes/departments.ts';
 import { deviceRoutes } from './routes/devices.ts';
 import { documentRoutes } from './routes/documents.ts';
+import { timesheetRoutes } from './routes/timesheets.ts';
 import { employeeRoutes } from './routes/employees.ts';
 import { legalRoutes } from './routes/legal.ts';
 import { meRoutes } from './routes/me.ts';
@@ -57,6 +58,9 @@ export default {
       }
       if (path === '/documents/file' || path.startsWith('/me/documents') || /^\/employees\/[^/]+\/documents(\/|$)/.test(path)) {
         return await documentRoutes(request, env, path);
+      }
+      if (path.startsWith('/me/timesheet') || /^\/employees\/[^/]+\/timesheet(\/|$)/.test(path)) {
+        return await timesheetRoutes(request, env, path, ctx);
       }
       for (const [prefix, handler] of ROUTES) {
         if (path === prefix || path.startsWith(prefix + '/')) return await handler(request, env, path, ctx);

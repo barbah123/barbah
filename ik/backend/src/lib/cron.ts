@@ -3,6 +3,7 @@
 //  2) Silinmiş şirketlerin 30 gün sonra kalıcı temizliği
 //  3) Eski rate-limit kayıtlarının temizliği
 //  4) Vize bitiş uyarıları (N gün kala + süresi dolunca, belge başına bir kez)
+//  5) Aylık puantaj onayı: ay sonu bildirimi + 3'ünde hatırlatma
 import { deleteDocs } from './docs.ts';
 import type { Env } from '../index.ts';
 import { loadCalendar } from './timesheet.ts';
@@ -11,11 +12,12 @@ import { dueReminders, REMINDER_TEXT, type ReminderKind } from './reminders.ts';
 import { dayRange } from './time.ts';
 import { subscriptionUsable } from './plans.ts';
 import { sendVisaExpiryNotices } from './visa.ts';
+import { sendTimesheetNotices } from './timesheet-notices.ts';
 
 const PURGE_AFTER_S = 30 * 86400;
 
 export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)) {
-  const report = { tenants: 0, sent: 0, purged: 0, visa: 0 };
+  const report = { tenants: 0, sent: 0, purged: 0, visa: 0, timesheet: 0 };
   const { results: tenants } = await env.DB.prepare(
     `SELECT t.*, s.plan, s.status AS sub_status, s.seat_limit, s.trial_ends_at, s.current_period_end
      FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id
@@ -50,6 +52,11 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
   } catch (e) {
     console.error('visa expiry', e); // hatırlatmalar ve temizlik yine çalışsın
   }
+  try {
+    report.timesheet = await sendTimesheetNotices(env, now);
+  } catch (e) {
+    console.error('timesheet notices', e);
+  }
 
   // Kalıcı silme
   const { results: dead } = await env.DB.prepare(
@@ -60,7 +67,7 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
   for (const { id } of dead) {
     await deleteDocs(env, 'tenant_id = ?', id);
     await env.DB.batch(
-      ['attendance_events', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
+      ['attendance_events', 'timesheet_signoffs', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
         'deletion_requests', 'audit_log', 'users', 'employees', 'workplaces', 'departments', 'subscriptions']
         .map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE tenant_id = ?`).bind(id))
         .concat(env.DB.prepare('DELETE FROM tenants WHERE id = ?').bind(id))

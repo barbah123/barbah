@@ -11,6 +11,8 @@ import {
 } from '../data/profile';
 
 const COUNTRIES = ['Türkiye', 'Almanya', 'Azerbaycan', 'Bulgaristan', 'Gürcistan', 'Hollanda', 'İngiltere', 'İran', 'Irak', 'Kazakistan', 'KKTC', 'Özbekistan', 'Rusya', 'Suriye', 'Türkmenistan', 'Ukrayna'];
+/** Doğum tarihi için en geç seçilebilir gün: bugünden 14 yıl önce. */
+const minus14 = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 14); return d.toISOString().slice(0, 10); };
 const label = (map, v) => (v === null || v === undefined || v === '' ? null : map ? map[v] ?? v : v);
 
 /** Bölümler: alan, etiket, giriş türü. src: 'emp' → çalışan kaydındaki alan (doğum tarihi). */
@@ -144,7 +146,7 @@ function SectionForm({ sec, values, employee, onSave, onCancel, editable }) {
                 </select>
               ) : (
                 <input id={id} className="input" type={f.type ?? 'text'} inputMode={f.inputMode} list={f.list ? 'pi-countries' : undefined}
-                  min={f.type === 'number' ? 0 : undefined} max={f.type === 'number' ? 20 : undefined} autoComplete="off"
+                  min={f.type === 'number' ? 0 : f.type === 'date' ? '1930-01-01' : undefined} max={f.type === 'number' ? 20 : f.type === 'date' ? minus14() : undefined} autoComplete="off"
                   placeholder={secret && values[f.k] ? `Kayıtlı (${values[f.k].slice(-4)}). Değiştirmek için yazın` : f.k === 'national_id' && foreign ? 'Yabancı kimlik / pasaport no' : f.ph}
                   value={v[f.k] ?? ''} onChange={set(f.k)} />
               )}
@@ -311,7 +313,8 @@ export default function PersonalInfo({ employee, onCompletion }) {
   if (err) return <Card title="Kişisel bilgiler"><div className="warn-text" role="alert">{err}</div></Card>;
   if (!data) return <Card title="Kişisel bilgiler"><div className="muted small">Yükleniyor…</div></Card>;
 
-  const values = { ...data.profile, ...plain, birth_date: employee.birthISO || null };
+  // Açılmış hassas değer yalnızca "göster" açıkken kullanılır; gizlenince sunucunun maskeli değeri görünür.
+  const values = { ...data.profile, ...Object.fromEntries(Object.entries(plain).filter(([k]) => shown[k])), birth_date: employee.birthISO || null };
   const toggle = async (f) => {
     if (shown[f.k]) return setShown((x) => ({ ...x, [f.k]: false }));
     if (SECRET.includes(f.k) && plain[f.k] === undefined) {

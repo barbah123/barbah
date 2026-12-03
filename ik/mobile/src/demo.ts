@@ -573,6 +573,8 @@ export function createDemoApi() {
       async create(b: Record<string, unknown>) {
         const e = mk(id(), String(b.first_name), String(b.last_name), String(b.title ?? ''), String(b.department_id ?? 'dep-yaz'), null, 9 * 60, 18 * 60);
         e.email = (b.email as string) || null;
+        if (b.hire_date) e.hire_date = String(b.hire_date);
+        if (b.birth_date) (e as any).birth_date = String(b.birth_date);
         emps.push(e);
         return wait({ id: e.id, invite: invite(e.id) as Invite | null });
       },

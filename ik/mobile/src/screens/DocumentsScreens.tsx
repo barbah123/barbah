@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import { DateField, todayIso } from '../DateField';
 import { api, EmployeeDocument, PickedFile } from '../api';
 import { colors, todayISO } from '../theme';
 import { Badge, Button, Card, Empty, ErrorText, Header, Input, s } from '../ui';
@@ -94,8 +95,7 @@ export function VisaDocsAdmin({ employeeId, firstName, hasAccount }: { employeeI
           <Text style={[s.sub, { marginBottom: 10 }]} numberOfLines={1}>Dosya: {picked.name}</Text>
           <Input label="Belge adı" value={meta.title} onChangeText={(v) => setMeta({ ...meta, title: v })} placeholder="Schengen vizesi" />
           <Input label="Ülke" value={meta.country} onChangeText={(v) => setMeta({ ...meta, country: v })} placeholder="Almanya" />
-          <Input label="Geçerlilik bitişi (YYYY-AA-GG)" value={meta.valid_until} onChangeText={(v) => setMeta({ ...meta, valid_until: v })}
-            placeholder="2027-06-30" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
+          <DateField label="Geçerlilik bitişi" value={meta.valid_until} onChange={(v) => setMeta({ ...meta, valid_until: v })} min={todayIso()} placeholder="Vizenin bitiş tarihini seçin" />
           <View style={[s.row, { gap: 8 }]}>
             <Button title="Vazgeç" variant="outline" onPress={() => setPicked(null)} style={{ flex: 1 }} />
             <Button title="Yükle" onPress={upload} loading={busy === 'up'} style={{ flex: 1 }} />

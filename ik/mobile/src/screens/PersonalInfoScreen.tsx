@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, View }
 import * as Clipboard from 'expo-clipboard';
 import { api, Education, EducationInput, Me, PersonalProfile } from '../api';
 import { colors } from '../theme';
+import { DateField, yearsAgo } from '../DateField';
 import { Button, Card, Chip, ErrorText, Header, Input, s } from '../ui';
 import {
   EDU_LEVEL, EDU_STATUS, FieldDef, fmtIban, isSecret, SECTIONS, validIban, validTCKN,
@@ -69,7 +70,6 @@ function SectionForm({ fields, values, onSave, onCancel }: {
       if (isSecret(f.k) && f.k !== 'disability') { if (nv) patch[f.k] = nv; continue; }
       if (nv !== init[f.k]) patch[f.k] = nv === '' ? null : nv;
     }
-    if (patch.birth_date && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch.birth_date))) return setErr('Doğum tarihini YYYY-AA-GG biçiminde yazın (ör. 1990-04-23).');
     if (patch.national_id && !foreign && !validTCKN(String(patch.national_id))) return setErr('T.C. kimlik numarası geçerli değil (11 hane, sağlama tutmuyor).');
     if (patch.iban && !validIban(String(patch.iban))) return setErr('IBAN geçerli değil. TR ile başlayan 26 karakter olmalı.');
     if (!Object.keys(patch).length) return onCancel();
@@ -82,6 +82,9 @@ function SectionForm({ fields, values, onSave, onCancel }: {
     <View style={{ marginTop: 4 }}>
       {fields.map((f) => {
         const set = (t: string) => setV((x) => ({ ...x, [f.k]: t }));
+        if (f.kind === 'date') {
+          return <DateField key={f.k} label={f.l} value={v[f.k] ?? ''} onChange={set} min="1930-01-01" max={yearsAgo(14)} initial={yearsAgo(30)} placeholder="Doğum tarihini seçin" />;
+        }
         if (f.map) {
           return (
             <View key={f.k} style={{ marginBottom: 12 }}>
@@ -97,7 +100,7 @@ function SectionForm({ fields, values, onSave, onCancel }: {
           <Input key={f.k} label={f.l} value={v[f.k] ?? ''} onChangeText={set} autoCapitalize={f.kind === 'email' || f.k === 'iban' ? 'none' : 'sentences'}
             autoCorrect={false}
             keyboardType={f.kind === 'number' || f.kind === 'digits' ? 'number-pad' : f.kind === 'phone' ? 'phone-pad' : f.kind === 'email' ? 'email-address' : 'default'}
-            placeholder={saved ?? (f.k === 'national_id' && foreign ? 'Yabancı kimlik / pasaport no' : f.kind === 'date' ? 'YYYY-AA-GG' : f.ph)} />
+            placeholder={saved ?? (f.k === 'national_id' && foreign ? 'Yabancı kimlik / pasaport no' : f.ph)} />
         );
       })}
       <ErrorText text={err} />
@@ -234,7 +237,8 @@ export function PersonalInfo({ employeeId }: { employeeId?: string }) {
 
   if (!data) return error ? <ErrorText text={error} /> : <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
 
-  const values: Record<string, any> = { ...data.profile, ...plain };
+  // Açılmış hassas değer yalnızca "Göster" açıkken kullanılır; gizlenince sunucunun maskeli değeri görünür.
+  const values: Record<string, any> = { ...data.profile, ...Object.fromEntries(Object.entries(plain).filter(([k]) => shown[k])) };
   const full = data.access === 'full';
   const canEdit = (f: FieldDef) => full || data.editable.includes(f.k);
   const copy = async (k: string, t: string) => {

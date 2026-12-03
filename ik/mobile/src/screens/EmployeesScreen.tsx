@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { api, can, Employee, Invite, Me, Role } from '../api';
 import { InviteCard } from './EmployeeDetailScreen';
+import { DateField, yearsAgo } from '../DateField';
 import { colors } from '../theme';
 import { Badge, Button, Card, Chip, Empty, ErrorText, Header, Input, ROLE_LABEL, s } from '../ui';
 
@@ -91,7 +92,7 @@ export default function EmployeesScreen({
 export function AddEmployeeScreen({ me, onBack, onSaved }: { me: Me; onBack: () => void; onSaved: () => void }) {
   const isHR = me.role === 'admin' || me.role === 'hr';
   const [f, setF] = useState({
-    first_name: '', last_name: '', email: '', phone: '', title: '', hire_date: '',
+    first_name: '', last_name: '', email: '', phone: '', title: '', hire_date: '', birth_date: '',
   });
   const [invite, setInvite] = useState<Invite | null>(null);
   const [role, setRole] = useState<Role>('employee');
@@ -127,6 +128,7 @@ export function AddEmployeeScreen({ me, onBack, onSaved }: { me: Me; onBack: () 
         phone: f.phone.trim() || undefined,
         title: f.title.trim() || undefined,
         hire_date: f.hire_date.trim() || undefined,
+        birth_date: f.birth_date || undefined,
         department_id: dep ?? undefined,
         role: isHR ? role : undefined,
       });
@@ -155,7 +157,9 @@ export function AddEmployeeScreen({ me, onBack, onSaved }: { me: Me; onBack: () 
             <Input label="E-posta" value={f.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
             <Input label="Telefon" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
             <Input label="Unvan" value={f.title} onChangeText={set('title')} />
-            <Input label="İşe başlama (YYYY-AA-GG)" value={f.hire_date} onChangeText={set('hire_date')} placeholder="2026-12-01" />
+            <DateField label="İşe başlama" value={f.hire_date} onChange={(v) => setF((x) => ({ ...x, hire_date: v }))} placeholder="İşe giriş tarihini seçin" />
+            <DateField label="Doğum tarihi" value={f.birth_date} onChange={(v) => setF((x) => ({ ...x, birth_date: v }))} min="1930-01-01" max={yearsAgo(14)} initial={yearsAgo(30)}
+              placeholder="Yıllık izin hesabı için (isteğe bağlı)" />
 
             <Text style={s.label}>Birim</Text>
             <View style={[s.row, { flexWrap: 'wrap', gap: 8, marginBottom: 8 }]}>

@@ -166,7 +166,11 @@ anında geçersiz olur ve cihazları iptal edilir.
 | GET | `/attendance/daily` | Ekip tablosu |
 | GET/POST | `/attendance/review`, `/attendance/:id/review` | Onay bekleyenler |
 | POST | `/attendance/manual` | İK manuel kayıt |
-| GET | `/reports/attendance?month=` | Aylık özet |
+| GET | `/reports/attendance?month=` | Aylık özet (çalışan başına toplamlar + ay sonu onay durumu) |
+| GET | `/me/timesheet?month=` | Çalışanın aylık puantajı: günler, toplamlar, iz (SHA-256), onay durumu |
+| POST | `/me/timesheet/sign` | `{month, decision: approve\|dispute, hash, note}` — ay sonu onayı / itiraz |
+| GET | `/employees/:id/timesheet?month=` | Yönetici/İK: çalışanın ayı + onay geçmişi (zaman, IP, cihaz) |
+| POST | `/employees/:id/timesheet/resolve` | İK: itiraza yanıt; çalışandan yeniden onay istenir |
 | POST → GET | `/reports/link` → `/reports/attendance.csv?t=` | 10 dk geçerli Excel puantaj bağlantısı |
 | GET/PUT/POST | `/platform/...` | Platform yönetimi (bkz. URUN.md) |
 | GET | `/legal/privacy`, `/legal/terms`, `/legal/support` | Mağaza için yasal sayfalar |
@@ -187,6 +191,12 @@ uygulama menüleri `/me` içindeki `permissions` listesine göre görünür:
 | `hr.settings` | açık | İK şirket ayarlarını, tatilleri ve işyerlerini değiştirir |
 
 `unverified_policy`: `review` (varsayılan; doğrulanamayan kayıt onaya düşer) veya `reject` (kayıt hiç alınmaz, çalışana neden söylenir).
+
+**Aylık puantaj onayı:** Ayın son günü 17:00'den sonra herkese "puantajını incele" bildirimi, ayın 3'ü
+10:00'dan sonra onaylamayanlara hatırlatma gider. Çalışan "Onaylıyorum" dediğinde ekranda gördüğü kayıtların
+özeti ve SHA-256 izi, zaman, IP ve cihaz bilgisiyle saklanır (`timesheet_signoffs`, yalnızca eklenir). Onaydan sonra
+bir kayıt değişirse iz uyuşmaz, durum "yeniden onay gerekli" olur. İtiraz İK'ya ve onaylayıcılara bildirilir.
+Web panelinde çalışan kartı → **Giriş-Çıkış** sekmesi ve **Raporlar** sayfası bu veriyi gösterir; ikisi de yazdırılabilir (PDF).
 
 **Vize bitiş uyarısı:** cron, `visa_expiry_days` gün kala ve süre dolunca çalışana ve İK'ya birer kez bildirim gönderir (yerel saat 09:00–18:00).
 

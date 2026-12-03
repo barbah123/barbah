@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { LIVE, request } from './api';
 import { findEmployee } from './store';
+import { monthName } from './timesheet';
 
 const ts = (daysAgo, h = 10, m = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.getTime(); };
 
@@ -185,6 +186,8 @@ const ACTIONS = {
   'terminate:employee': ['İşten çıkış yaptı', 'employee'], 'invite:employee': ['Aktivasyon kodu üretti', 'employee'],
   'review_approve:attendance': ['Giriş-çıkış kaydını onayladı', 'attendance'], 'review_reject:attendance': ['Giriş-çıkış kaydını reddetti', 'attendance'],
   'manual_punch:attendance': ['Manuel kayıt ekledi', 'attendance'],
+  'timesheet.approve:timesheet': ['Aylık puantajını onayladı', 'attendance'], 'timesheet.dispute:timesheet': ['Aylık puantajına itiraz etti', 'attendance'],
+  'timesheet.resolve:timesheet': ['Puantaj itirazını yanıtladı', 'attendance'],
   'create:department': ['Birim ekledi', 'settings'], 'update:department': ['Birimi güncelledi', 'settings'], 'delete:department': ['Birimi sildi', 'settings'],
   'delete_account:user': ['Hesabını sildi', 'employee'],
   'create:holiday': ['Şirket tatili ekledi', 'settings'], 'delete:holiday': ['Şirket tatilini kaldırdı', 'settings'],
@@ -204,8 +207,10 @@ function auditRow(a) {
   const [action, kind] = ACTIONS[`${a.action}:${a.entity}`] ?? [a.action, 'settings'];
   const d = a.data || {};
   const who = findEmployee(a.entity === 'employee' ? a.entity_id : d.employee_id)?.name;
-  const target = who && d.title ? `${who} · ${d.title}`
+  const target = who && d.month ? `${who} · ${monthName(d.month)}`
+    : who && d.title ? `${who} · ${d.title}`
     : who ? who
+    : d.month && a.entity === 'timesheet' ? monthName(d.month)
     : d.title ? String(d.title)
     : d.first_name ? `${d.first_name} ${d.last_name ?? ''}`.trim()
     : d.name && a.entity === 'holiday' ? `${d.name} (${d.date})`

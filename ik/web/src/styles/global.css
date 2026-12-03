@@ -430,6 +430,7 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .daily__head .card__title { margin: 0; }
 .daily__nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .daily__nav .input { width: 150px; }
+.daily__nav .input[type=month] { width: 175px; }
 .daily__stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .dstat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); cursor: pointer; font: inherit; text-align: left; }
 .dstat b { font-size: 22px; line-height: 1.1; color: var(--color-text); font-variant-numeric: tabular-nums; }
@@ -477,4 +478,69 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
   .daily__table .face { display: none; }
   .daily__table td:first-child { white-space: normal; }
   .daily__scroll { margin: 0 -12px; }
+}
+
+/* Aylık giriş-çıkış: çalışan kartı sekmesi ve Raporlar */
+.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+.ts { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+.ts__stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ts__num { cursor: default; }
+.ts__num:hover { border-color: var(--color-border); }
+.ts__num b { font-size: 19px; }
+.ts__h { font-size: var(--fs-md); font-weight: 600; margin: 0; }
+.ts__sign { border: 1px solid var(--color-border); border-left-width: 4px; border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.ts__sign p { margin: 0; }
+.ts__sign--ok { border-left-color: var(--color-accent); }
+.ts__sign--warn { border-left-color: var(--color-warn-strong); }
+.ts__sign--danger { border-left-color: #b42318; background: #fffafa; }
+.ts__signhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ts__quote { margin: 6px 0; padding: 6px 12px; border-left: 3px solid #f2b8b5; background: #fff; color: var(--color-text); }
+.ts__proof { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; margin: 4px 0 0; font-size: 13px; }
+.ts__proof dt { color: var(--color-text-muted); font-size: 12px; }
+.ts__proof dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.ts__resolve { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.ts__resolve textarea { width: 100%; resize: vertical; }
+.ts__hist summary { cursor: pointer; color: var(--color-accent-text); }
+.ts__hist ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ts__table tr.is-off td { color: var(--color-text-muted); background: #fafbfb; }
+.ts__table tbody tr, .ts__table tbody tr:hover { cursor: default; }
+.ts__table tbody tr.is-off:hover { background: #fafbfb; }
+.ts__table tfoot td, .rep__table tfoot td { border-top: 2px solid var(--color-divider); background: #fafbfb; }
+.ts__tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rep__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rep__table .num { text-align: right; }
+.rep__note { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.rep__foot { margin: 4px 0 0; }
+.print-only { display: none; }
+@media (max-width: 900px) {
+  .ts__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ts__proof { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rep__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Yazdır / PDF: yalnızca rapor kartı, siyah-beyaz, sayfaya sığar */
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff; }
+  .sidebar, .no-print, .savebar { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; min-height: 0; }
+  .main { padding: 0 !important; max-width: none !important; }
+  .card { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .daily__scroll { overflow: visible; margin: 0; }
+  .table { font-size: 11px; }
+  .table th, .table td { padding: 4px 6px !important; }
+  .table th { background: #f2f2f2 !important; }
+  .table tbody tr { break-inside: avoid; }
+  .face { display: none; }
+  .tag { padding: 0; background: none !important; }
+  .ts__stats { grid-template-columns: repeat(6, 1fr); }
+  .dstat { padding: 6px 8px; }
+  .dstat b { font-size: 14px; }
+  .ts__sign { break-inside: avoid; }
+  .ts__printhead { margin-bottom: 8px; }
+  .ts__printhead h1 { font-size: 17px; margin: 4px 0; }
+  .ts__printsign { margin-top: 12px; font-size: 11px; border-top: 1px solid #999; padding-top: 8px; break-inside: avoid; }
+  .ts__printsign .mono { font-size: 10px; word-break: break-all; }
 }

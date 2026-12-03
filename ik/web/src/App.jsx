@@ -8,6 +8,7 @@ import Employees from './pages/Employees';
 import AddEmployee from './pages/AddEmployee';
 import Settings from './pages/settings/Settings';
 import Login from './pages/Login';
+import Reports from './pages/Reports';
 import { LIVE, loadMe, logout, useAuth } from './data/api';
 import { loadEmployees } from './data/store';
 import { loadAudit, loadSettings } from './data/settings';
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="calisanlar/yeni" element={<AddEmployee />} />
         <Route path="calisanlar/:id" element={<EmployeeProfile />} />
         <Route path="izinler" element={<LeaveRequest />} />
+        <Route path="raporlar" element={<Reports />} />
         <Route path="ayarlar" element={<Settings />} />
         <Route path="ayarlar/:section" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

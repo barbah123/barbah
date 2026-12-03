@@ -23,7 +23,10 @@ src/
   components/Layout.jsx  # Sol menü + içerik alanı (React Router Outlet)
   components/ui.jsx      # Card, Button, Avatar, Tag, KpiCard, Progress, KV
   pages/Dashboard.jsx    # Ana ekran (KPI, onay kuyruğu, bugün kim yok, yaklaşan tarihler)
-  pages/EmployeeProfile.jsx  # Çalışan profili, 6 sekme
+  pages/EmployeeProfile.jsx  # Çalışan profili; sekme ve ay adreste (?sekme=giris-cikis&ay=2026-11)
+  pages/Reports.jsx      # Aylık giriş-çıkış raporu + çalışan onay durumu, Excel, yazdır
+  components/MonthTimesheet.jsx  # Profildeki Giriş-Çıkış sekmesi: günler, onay kanıtı, itiraz yanıtı, yazdırılabilir rapor
+  data/timesheet.js      # Aylık puantaj / rapor istemcisi (önizlemede örnek onaylar)
   pages/LeaveRequest.jsx # İzin talebi formu + gönderildi durumu
   data/api.js            # Sunucu istemcisi, oturum (localStorage), LIVE / önizleme anahtarı
   data/store.js          # Çalışanlar + vize belgeleri (canlıda sunucudan)
@@ -38,4 +41,4 @@ src/assets/arita-logo.jpg
 - Stil için harici kütüphane yok; tüm tokenlar `tokens.css`'te. Tailwind/MUI'ye geçilecekse önce bu tokenlar taşınır.
 - Next.js'e taşımak için `pages/` dosyaları `app/` route'larına, `Layout.jsx` kök layout'a alınır; `NavLink` → `Link` + `usePathname`.
 - İzin talebi, bakiye, bordro, zimmet ve notlar henüz örnek gösterimdir (izin modülü Faz 2).
-- Bordro / Organizasyon / Raporlar menüleri canlıda gizlidir; önizlemede ana sayfaya döner.
+- Bordro / Organizasyon menüleri canlıda gizlidir; önizlemede ana sayfaya döner.

@@ -9,7 +9,7 @@ const links = [
   { to: '/izinler', label: 'İzinler' },
   { to: '/bordro', label: 'Bordro', preview: true },
   { to: '/organizasyon', label: 'Organizasyon', preview: true },
-  { to: '/raporlar', label: 'Raporlar', preview: true },
+  { to: '/raporlar', label: 'Raporlar' },
   { to: '/ayarlar', label: 'Ayarlar' },
 ];
 

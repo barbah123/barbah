@@ -1,17 +1,25 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Button, Face, KV, Progress } from '../components/ui';
 import { findEmployee, useEmployees } from '../data/store';
 import VisaDocs from './VisaDocs';
+import MonthTimesheet from '../components/MonthTimesheet';
+import { defaultMonth } from '../data/timesheet';
 
-const TABS = ['Kişisel', 'İş Bilgileri', 'İzin', 'Belgeler', 'Vize Belgeleri', 'Zimmet', 'Notlar'];
+// Sekme ve ay adreste tutulur: rapordan veya bildirimden doğrudan "Giriş-Çıkış · Kasım" açılabilir
+const TABS = [
+  ['kisisel', 'Kişisel'], ['is', 'İş Bilgileri'], ['giris-cikis', 'Giriş-Çıkış'], ['izin', 'İzin'],
+  ['belgeler', 'Belgeler'], ['vize', 'Vize Belgeleri'], ['zimmet', 'Zimmet'], ['notlar', 'Notlar'],
+];
 const statusLabel = { pending: 'Onay bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' };
 
 export default function EmployeeProfile() {
   const { id } = useParams();
   useEmployees();
   const e = findEmployee(id);
-  const [tab, setTab] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'kisisel';
+  const month = /^\d{4}-\d{2}$/.test(params.get('ay') ?? '') ? params.get('ay') : defaultMonth();
+  const go = (sekme, ay) => setParams(ay ? { sekme, ay } : { sekme }, { replace: true });
   if (!e) {
     return (
       <>
@@ -23,9 +31,9 @@ export default function EmployeeProfile() {
 
   return (
     <>
-      <div className="breadcrumb"><Link to="/calisanlar">Çalışanlar</Link> › {e.name}</div>
+      <div className="breadcrumb no-print"><Link to="/calisanlar">Çalışanlar</Link> › {e.name}</div>
 
-      <header className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
+      <header className="card no-print" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
         <Face name={e.name} size={76} />
         <div style={{ flex: '1 1 260px' }}>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>{e.name}</h1>
@@ -37,15 +45,18 @@ export default function EmployeeProfile() {
         </div>
       </header>
 
-      <div className="tabs" role="tablist">
-        {TABS.map((t, i) => (
-          <button key={t} role="tab" aria-selected={tab === i} className={'tab' + (tab === i ? ' active' : '')} onClick={() => setTab(i)}>{t}</button>
+      <div className="tabs no-print" role="tablist">
+        {TABS.map(([k, t]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={'tab' + (tab === k ? ' active' : '')} onClick={() => go(k)}>{t}</button>
         ))}
       </div>
 
+      {tab === 'giris-cikis' ? (
+        <MonthTimesheet employee={e} month={month} onMonth={(m) => go('giris-cikis', m)} />
+      ) : (
       <section className="row-wrap">
         <div className="col" style={{ flex: '2 1 460px' }}>
-          {tab === 0 && (
+          {tab === 'kisisel' && (
             <>
               <Card title="Temel Bilgiler">
                 <KV k="Ad Soyad">{e.name}</KV>
@@ -61,7 +72,7 @@ export default function EmployeeProfile() {
               </Card>
             </>
           )}
-          {tab === 1 && (
+          {tab === 'is' && (
             <>
               <Card title="Pozisyon">
                 <KV k="İşe Giriş">{e.job.startDate}</KV>
@@ -76,7 +87,7 @@ export default function EmployeeProfile() {
               </Card>
             </>
           )}
-          {tab === 2 && (
+          {tab === 'izin' && (
             <Card title="İzin Geçmişi" action={<Link to="/izinler" className="btn btn--primary">+ İzin Talebi</Link>}>
               {e.leaves.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Kayıtlı izin yok.</div>}
               {e.leaves.map((l) => (
@@ -86,20 +97,20 @@ export default function EmployeeProfile() {
               ))}
             </Card>
           )}
-          {tab === 4 && <VisaDocs employee={e} />}
-          {tab === 3 && (
+          {tab === 'vize' && <VisaDocs employee={e} />}
+          {tab === 'belgeler' && (
             <Card title="Belgeler" action={<Button>Yükle</Button>}>
               {e.documents.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz belge yüklenmedi.</div>}
               {e.documents.map((d) => <KV key={d.name} k={d.name}>{d.meta}</KV>)}
             </Card>
           )}
-          {tab === 5 && (
+          {tab === 'zimmet' && (
             <Card title="Zimmetli Eşyalar">
               {e.assets.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Zimmetli eşya yok.</div>}
               {e.assets.map((a) => <KV key={a.name} k={a.name}>{a.meta}</KV>)}
             </Card>
           )}
-          {tab === 6 && (
+          {tab === 'notlar' && (
             <Card title="Notlar">
               {e.notes.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz not yok.</div>}
               {e.notes.map((n) => <KV key={n.who} k={n.who}>{n.text}</KV>)}
@@ -120,6 +131,7 @@ export default function EmployeeProfile() {
           </Card>
         </aside>
       </section>
+      )}
     </>
   );
 }

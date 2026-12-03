@@ -30,7 +30,8 @@ function seed(s) {
 }
 const REASONS = ['Konum işyeri dışında', 'Şirket ağına bağlı değil', 'Konum hassasiyeti düşük'];
 
-function previewDaily(date) {
+/** Önizleme: bir çalışanın bir günü (günlük ekran ve aylık puantaj aynı veriyi görür). */
+export function previewRow(e, date) {
   const [y, m, d] = date.split('-').map(Number);
   const day = new Date(y, m - 1, d);
   const at = (min) => Math.floor(new Date(y, m - 1, d, 0, min).getTime() / 1000);
@@ -39,42 +40,45 @@ function previewDaily(date) {
   const weekend = [0, 6].includes(day.getDay());
   const future = date > today;
   const START = 9 * 60, TOL = 10;
-
-  const rows = mockEmployees.filter((e) => e.status === 'active').map((e) => {
-    const [first_name, ...rest] = e.name.split(' ');
-    const base = { id: e.id, first_name, last_name: rest.join(' '), title: e.title, department_name: e.department };
-    const r = seed(e.name + date);
-    const events = [];
-    if (!weekend && !future && r() > 0.12) {
-      const arrive = 8 * 60 + 25 + Math.floor(r() * 75);           // 08:25–09:40
-      const leave = 17 * 60 + 40 + Math.floor(r() * 80);           // 17:40–19:00
-      const flagged = r() < 0.12;
-      const lunch = r() < 0.35;                                    // öğlen dışarı çıkıp dönenler
-      const push = (type, min, status = 'accepted', reasons = []) => {
-        const ts = at(min);
-        if (ts <= now) events.push({ id: `${e.id}-${type}-${min}`, type, ts, status, source: 'app', reason_labels: reasons });
-      };
-      push('in', arrive, flagged ? 'flagged' : 'accepted', flagged ? [REASONS[Math.floor(r() * REASONS.length)]] : []);
-      if (lunch) { push('out', 12 * 60 + 30); push('in', 13 * 60 + 20); }
-      push('out', leave);
-    }
-    const valid = events.filter((x) => x.status !== 'flagged');
-    let worked = 0, open = null, first_in = null, last_out = null;
-    for (const x of valid) {
-      if (x.type === 'in') { first_in ??= x.ts; open ??= x.ts; }
-      else { last_out = x.ts; if (open) { worked += x.ts - open; open = null; } }
-    }
-    const isOpen = open !== null && date === today;
-    if (isOpen) worked += now - open;
-    const inMin = first_in ? new Date(first_in * 1000).getHours() * 60 + new Date(first_in * 1000).getMinutes() : null;
-    const late = inMin !== null && inMin > START + TOL ? inMin - START : 0;
-    return {
-      ...base, date, kind: weekend ? 'weekend' : 'workday', holiday_name: null,
-      first_in, last_out, worked_seconds: worked, open: isOpen, missing_out: open !== null && date < today,
-      late_minutes: late, flagged: events.length - valid.length,
-      state: isOpen ? 'iceride' : first_in ? 'cikti' : 'gelmedi', events,
+  const [first_name, ...rest] = e.name.split(' ');
+  const base = { id: e.id, first_name, last_name: rest.join(' '), title: e.title, department_name: e.department };
+  const r = seed(e.name + date);
+  const events = [];
+  if (!weekend && !future && r() > 0.12) {
+    const arrive = 8 * 60 + 25 + Math.floor(r() * 75);           // 08:25–09:40
+    const leave = 17 * 60 + 40 + Math.floor(r() * 80);           // 17:40–19:00
+    const flagged = r() < 0.12;
+    const lunch = r() < 0.35;                                    // öğlen dışarı çıkıp dönenler
+    const push = (type, min, status = 'accepted', reasons = []) => {
+      const ts = at(min);
+      if (ts <= now) events.push({ id: `${e.id}-${type}-${date}-${min}`, type, ts, status, source: 'app', reason_labels: reasons });
     };
-  });
+    push('in', arrive, flagged ? 'flagged' : 'accepted', flagged ? [REASONS[Math.floor(r() * REASONS.length)]] : []);
+    if (lunch) { push('out', 12 * 60 + 30); push('in', 13 * 60 + 20); }
+    push('out', leave);
+  }
+  const valid = events.filter((x) => x.status !== 'flagged');
+  let worked = 0, open = null, first_in = null, last_out = null;
+  for (const x of valid) {
+    if (x.type === 'in') { first_in ??= x.ts; open ??= x.ts; }
+    else { last_out = x.ts; if (open) { worked += x.ts - open; open = null; } }
+  }
+  const isOpen = open !== null && date === today;
+  if (isOpen) worked += now - open;
+  const inMin = first_in ? new Date(first_in * 1000).getHours() * 60 + new Date(first_in * 1000).getMinutes() : null;
+  const late = inMin !== null && inMin > START + TOL ? inMin - START : 0;
+  return {
+    ...base, date, kind: weekend ? 'weekend' : 'workday', holiday_name: null,
+    first_in, last_out, worked_seconds: worked, open: isOpen, missing_out: open !== null && date < today,
+    late_minutes: late, flagged: events.length - valid.length, future,
+    state: isOpen ? 'iceride' : first_in ? 'cikti' : 'gelmedi', events,
+  };
+}
+
+function previewDaily(date) {
+  const weekend = [0, 6].includes(new Date(`${date}T12:00:00`).getDay());
+  const future = date > isoDate();
+  const rows = mockEmployees.filter((e) => e.status === 'active').map((e) => previewRow(e, date));
   const workday = !weekend;
   return Promise.resolve({
     date, kind: weekend ? 'weekend' : 'workday', holiday_name: null, work_start: '09:00', work_end: '18:00',

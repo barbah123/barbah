@@ -1,6 +1,7 @@
 import { deleteDocs } from '../lib/docs.ts';
 import type { Env } from '../index.ts';
 import { audit, authenticate, clientIp } from '../lib/context.ts';
+import { allowedActions } from '../lib/permissions.ts';
 import { HttpError, json, readJson, requireFields } from '../lib/http.ts';
 import { defaultKvkkText } from '../lib/kvkk.ts';
 import { generateSalt, hashPassword, timingSafeEqual, validatePassword } from '../lib/password.ts';
@@ -33,6 +34,8 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
       subscription_ok: c.subscription_ok,
       kvkk_required: !(await hasConsent(env, c.tid, c.eid)),
       is_platform_admin: platformAdmins.includes(c.email.toLowerCase()),
+      // Uygulama menülerini buna göre açar/gizler: review, devices, report, employees, visa, settings
+      permissions: allowedActions(c),
     });
   }
 

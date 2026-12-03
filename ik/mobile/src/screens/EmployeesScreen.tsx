@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { api, Employee, Invite, Role } from '../api';
+import { api, can, Employee, Invite, Me, Role } from '../api';
 import { InviteCard } from './EmployeeDetailScreen';
 import { colors } from '../theme';
 import { Badge, Button, Card, Chip, Empty, ErrorText, Header, Input, ROLE_LABEL, s } from '../ui';
 
 
 export default function EmployeesScreen({
-  onBack, onAdd, onOpen,
-}: { onBack: () => void; onAdd: () => void; onOpen: (e: Employee) => void }) {
+  me, onBack, onAdd, onOpen,
+}: { me: Me; onBack: () => void; onAdd: () => void; onOpen: (e: Employee) => void }) {
+  const isHR = me.role === 'admin' || me.role === 'hr';
+  const canAdd = can(me, 'employees');
   const [list, setList] = useState<Employee[] | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setList(await api.employees.list({ q: query || undefined }));
+      const all = await api.employees.list({ q: query || undefined });
+      // Müdür yalnızca kendisine bağlı ekibi yönetir
+      setList(isHR ? all : all.filter((e) => e.manager_id === me.id));
     } catch (e: any) {
       setError(e.message);
     }
-  }, [query]);
+  }, [query, isHR, me.id]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -29,9 +33,9 @@ export default function EmployeesScreen({
   return (
     <View style={s.screen}>
       <Header
-        title="Çalışanlar"
+        title={isHR ? 'Çalışanlar' : 'Ekibim'}
         onBack={onBack}
-        right={<Pressable onPress={onAdd} hitSlop={10}><Text style={{ color: colors.primary, fontWeight: '700', fontSize: 16 }}>+ Ekle</Text></Pressable>}
+        right={canAdd && <Pressable onPress={onAdd} hitSlop={10}><Text style={{ color: colors.primary, fontWeight: '700', fontSize: 16 }}>+ Ekle</Text></Pressable>}
       />
       <FlatList
         contentContainerStyle={s.content}
@@ -39,7 +43,7 @@ export default function EmployeesScreen({
         keyExtractor={(e) => e.id}
         ListHeaderComponent={
           <>
-            <Button title="+ Çalışan ekle" onPress={onAdd} style={{ marginBottom: 12 }} />
+            {canAdd && <Button title={isHR ? '+ Çalışan ekle' : '+ Ekibime çalışan ekle'} onPress={onAdd} style={{ marginBottom: 12 }} />}
             <View style={[s.row, { gap: 8 }]}>
               <View style={{ flex: 1 }}>
                 <Input
@@ -84,7 +88,8 @@ export default function EmployeesScreen({
   );
 }
 
-export function AddEmployeeScreen({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
+export function AddEmployeeScreen({ me, onBack, onSaved }: { me: Me; onBack: () => void; onSaved: () => void }) {
+  const isHR = me.role === 'admin' || me.role === 'hr';
   const [f, setF] = useState({
     first_name: '', last_name: '', email: '', phone: '', title: '', hire_date: '',
   });
@@ -123,7 +128,7 @@ export function AddEmployeeScreen({ onBack, onSaved }: { onBack: () => void; onS
         title: f.title.trim() || undefined,
         hire_date: f.hire_date.trim() || undefined,
         department_id: dep ?? undefined,
-        role,
+        role: isHR ? role : undefined,
       });
       if (r.invite) setInvite(r.invite);
       else onSaved();
@@ -158,14 +163,20 @@ export function AddEmployeeScreen({ onBack, onSaved }: { onBack: () => void; onS
                 <Chip key={d.id} label={d.name} active={dep === d.id} onPress={() => setDep(dep === d.id ? null : d.id)} />
               ))}
             </View>
-            <View style={[s.row, { gap: 8, marginBottom: 12 }]}>
+            {isHR && <View style={[s.row, { gap: 8, marginBottom: 12 }]}>
               <View style={{ flex: 1 }}>
                 <Input placeholder="Yeni birim adı" value={newDep} onChangeText={setNewDep} style={{ marginBottom: 0 }} />
               </View>
               <Button title="Ekle" variant="outline" onPress={addDep} style={{ marginBottom: 12 }} />
-            </View>
+            </View>}
 
-            <Card>
+            {!isHR ? (
+              <Card>
+                <Text style={s.sub}>
+                  Çalışan sizin ekibinize eklenir. Kaydettikten sonra oluşan aktivasyon kodunu çalışana WhatsApp/SMS ile gönderin.
+                </Text>
+              </Card>
+            ) : <Card>
               <Text style={s.h2}>Uygulamadaki yetkisi</Text>
               <Text style={[s.sub, { marginBottom: 10 }]}>
                 Kaydettikten sonra bir aktivasyon kodu oluşur; kodu çalışana WhatsApp/SMS ile gönderin.
@@ -176,7 +187,7 @@ export function AddEmployeeScreen({ onBack, onSaved }: { onBack: () => void; onS
                   <Chip key={r} label={ROLE_LABEL[r]} active={role === r} onPress={() => setRole(r)} />
                 ))}
               </View>
-            </Card>
+            </Card>}
 
             <ErrorText text={error} />
             {invite ? (

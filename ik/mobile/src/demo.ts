@@ -166,6 +166,8 @@ function meFor(eid: string): Me {
     role: e.role ?? 'employee', company_name: tenant.name, department_name: e.department_name, workplace_id: workplace.id,
     workplace_name: workplace.name, login_email: e.email!, plan: tenant.plan, subscription_status: tenant.subscription_status,
     subscription_ok: true, trial_ends_at: tenant.trial_ends_at, kvkk_required: !consented.has(eid), is_platform_admin: false,
+    permissions: e.role === 'admin' || e.role === 'hr' ? ['review', 'devices', 'report', 'employees', 'visa', 'settings']
+      : e.role === 'manager' ? ['review', 'devices'] : [],
   };
 }
 const me = () => { if (!session) throw fail(401, 'Oturum gerekli'); return session; };

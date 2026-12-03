@@ -25,6 +25,17 @@ export interface Me {
   trial_ends_at: number | null;
   kvkk_required: boolean;
   is_platform_admin: boolean;
+  /** Şirketin Ayarlar → Roller ve yetkiler seçimine göre bu kullanıcının yapabildikleri */
+  permissions?: Action[];
+}
+
+export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings';
+
+/** Eski sunucu sürümü permissions göndermezse role göre varsayılan. */
+export function can(me: Pick<Me, 'role' | 'permissions'>, a: Action): boolean {
+  if (me.permissions) return me.permissions.includes(a);
+  if (me.role === 'admin' || me.role === 'hr') return true;
+  return me.role === 'manager' && (a === 'review' || a === 'devices');
 }
 
 export interface TenantSettings {
@@ -145,6 +156,7 @@ export interface Employee {
   invite_pending?: number;
   phone?: string | null;
   hire_date?: string | null;
+  manager_id?: string | null;
 }
 
 export interface Department {

@@ -1,6 +1,8 @@
 // Expo Push Service üzerinden iOS (APNs) + Android (FCM) bildirimi.
 // Sertifika/anahtar yönetimini Expo (EAS) üstlenir; sunucu yalnızca Expo push token'larına gönderir.
 import type { Env } from '../index.ts';
+import type { Role } from './jwt.ts';
+import { can, parsePermissions } from './permissions.ts';
 
 export interface PushMessage {
   title: string;
@@ -53,11 +55,22 @@ export async function notifyEmployees(env: Env, tenantId: string, employeeIds: s
 }
 
 // Bir çalışanla ilgili onay işini kime bildireceğiz: doğrudan yöneticisi, yoksa İK + adminler.
-export async function approversOf(env: Env, tenantId: string, employeeId: string): Promise<string[]> {
-  const emp = await env.DB.prepare(`SELECT manager_id FROM employees WHERE id = ? AND tenant_id = ?`)
+// Müdürün bu işi onaylama yetkisi kapalıysa (Ayarlar → Roller ve yetkiler) bildirim İK'ya gider.
+export async function approversOf(
+  env: Env,
+  tenantId: string,
+  employeeId: string,
+  action: 'review' | 'devices' = 'review'
+): Promise<string[]> {
+  const emp = await env.DB.prepare(
+    `SELECT e.manager_id, t.permissions,
+            (SELECT u.role FROM users u WHERE u.employee_id = e.manager_id AND u.active = 1) AS manager_role
+     FROM employees e JOIN tenants t ON t.id = e.tenant_id WHERE e.id = ? AND e.tenant_id = ?`
+  )
     .bind(employeeId, tenantId)
-    .first<{ manager_id: string | null }>();
-  if (emp?.manager_id && emp.manager_id !== employeeId) return [emp.manager_id];
+    .first<{ manager_id: string | null; permissions: string | null; manager_role: Role | null }>();
+  if (emp?.manager_id && emp.manager_id !== employeeId && emp.manager_role &&
+      can({ role: emp.manager_role, perms: parsePermissions(emp.permissions) }, action)) return [emp.manager_id];
   const { results } = await env.DB.prepare(
     `SELECT u.employee_id FROM users u WHERE u.tenant_id = ? AND u.active = 1 AND u.role IN ('admin','hr') AND u.employee_id != ?`
   )

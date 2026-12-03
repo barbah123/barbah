@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { VisaDocsAdmin } from './DocumentsScreens';
-import { api, EmployeeDetail, Invite, Me, Role } from '../api';
+import { api, can, EmployeeDetail, Invite, Me, Role } from '../api';
 import { colors, todayISO } from '../theme';
 import { Badge, Button, Card, Chip, ErrorText, Header, Input, ROLE_LABEL, s } from '../ui';
 
@@ -43,19 +43,23 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initia
   const name = `${e.first_name} ${e.last_name}`;
   const active = e.status === 'active';
   const roles: Role[] = me.role === 'admin' ? ['employee', 'manager', 'hr', 'admin'] : ['employee', 'manager', 'hr'];
+  const isHR = me.role === 'admin' || me.role === 'hr';
+  const canEdit = can(me, 'employees');
+  const tabs = ([['info', 'Bilgiler'], ['visa', 'Vize belgeleri']] as const).filter(([k]) => k === 'info' || can(me, 'visa'));
+  const shown = tabs.some(([k]) => k === tab) ? tab : 'info';
 
   return (
     <View style={s.screen}>
       <Header title={name} onBack={onBack} />
       <View style={tabStyles.bar}>
-        {([['info', 'Bilgiler'], ['visa', 'Vize belgeleri']] as const).map(([k, label]) => (
-          <Pressable key={k} onPress={() => setTab(k)} style={[tabStyles.tab, tab === k && tabStyles.on]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
-            <Text style={[tabStyles.text, tab === k && { color: colors.primary }]}>{label}</Text>
+        {tabs.map(([k, label]) => (
+          <Pressable key={k} onPress={() => setTab(k)} style={[tabStyles.tab, shown === k && tabStyles.on]} accessibilityRole="tab" accessibilityState={{ selected: shown === k }}>
+            <Text style={[tabStyles.text, shown === k && { color: colors.primary }]}>{label}</Text>
           </Pressable>
         ))}
       </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        {tab === 'visa' ? <VisaDocsAdmin employeeId={id} firstName={e.first_name} hasAccount={!!e.login_email} /> : <>
+        {shown === 'visa' ? <VisaDocsAdmin employeeId={id} firstName={e.first_name} hasAccount={!!e.login_email} /> : <>
         <Card>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>{name}</Text>
@@ -74,7 +78,7 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initia
         <Button title="Giriş-çıkış geçmişi" variant="outline" onPress={() => onHistory(name)} style={{ marginBottom: 12 }} />
         <ErrorText text={error} />
 
-        {active && (
+        {active && canEdit && (
           <>
             {invite ? <InviteCard invite={invite} /> : (
               <Button
@@ -84,7 +88,7 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initia
               />
             )}
 
-            {e.login_email && (
+            {e.login_email && isHR && (
               <Card>
                 <Text style={s.h2}>Yetki</Text>
                 <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
@@ -96,7 +100,7 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initia
               </Card>
             )}
 
-            {id !== me.id && (term.open ? (
+            {id !== me.id && isHR && (term.open ? (
               <Card style={{ borderColor: colors.danger }}>
                 <Text style={[s.h2, { color: colors.danger }]}>İşten çıkış</Text>
                 <Input label="Ayrılış tarihi" value={term.date} onChangeText={(v) => setTerm({ ...term, date: v })} />

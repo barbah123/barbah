@@ -2,6 +2,7 @@ import type { Env } from '../index.ts';
 import { HttpError } from './http.ts';
 import { verifyJWT, type Claims, type Role } from './jwt.ts';
 import { subscriptionUsable } from './plans.ts';
+import { parsePermissions, type Permissions } from './permissions.ts';
 
 // Abonelik bitse de çalışabilen yazma uçları (ödeme/destek/hesap işlemleri)
 const ALWAYS_WRITABLE = ['/me/password', '/me/consent', '/me/push-token', '/me/delete', '/tenant/delete'];
@@ -10,6 +11,7 @@ export interface Ctx extends Claims {
   email: string;
   tenant_name: string;
   subscription_ok: boolean;
+  perms: Permissions;
 }
 
 export async function authenticate(request: Request, env: Env): Promise<Ctx> {
@@ -23,7 +25,7 @@ export async function authenticate(request: Request, env: Env): Promise<Ctx> {
   }
   // Pasife alınan kullanıcı/çalışan anında erişimini kaybeder; rol de DB'den güncel okunur.
   const row = await env.DB.prepare(
-    `SELECT u.role, u.active, u.email, e.status, t.status AS tenant_status, t.name AS tenant_name,
+    `SELECT u.role, u.active, u.email, e.status, t.status AS tenant_status, t.name AS tenant_name, t.permissions,
             s.plan, s.status AS sub_status, s.seat_limit, s.trial_ends_at, s.current_period_end
      FROM users u
      JOIN employees e ON e.id = u.employee_id
@@ -49,7 +51,7 @@ export async function authenticate(request: Request, env: Env): Promise<Ctx> {
         : 'Şirketinizin aboneliği sona erdi. Lütfen yöneticinize başvurun.'
     );
   }
-  return { ...claims, role: row.role, email: row.email, tenant_name: row.tenant_name, subscription_ok };
+  return { ...claims, role: row.role, email: row.email, tenant_name: row.tenant_name, subscription_ok, perms: parsePermissions(row.permissions) };
 }
 
 export function requireRole(c: Claims, ...roles: Role[]): void {
@@ -57,6 +59,14 @@ export function requireRole(c: Claims, ...roles: Role[]): void {
 }
 
 export const isHR = (c: Claims) => c.role === 'admin' || c.role === 'hr';
+
+/** Müdür için: çalışan doğrudan ona bağlı mı? (kendisi hariç) */
+export async function isInTeam(c: Claims, env: Env, employeeId: string): Promise<boolean> {
+  if (employeeId === c.eid) return false;
+  const r = await env.DB.prepare('SELECT 1 FROM employees WHERE id = ? AND tenant_id = ? AND manager_id = ?')
+    .bind(employeeId, c.tid, c.eid).first();
+  return !!r;
+}
 
 // Yöneticinin görebileceği çalışanlar: kendisine doğrudan bağlı olanlar (+ kendisi).
 export async function visibleEmployeeIds(c: Claims, env: Env): Promise<string[] | 'all'> {

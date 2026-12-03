@@ -2,6 +2,7 @@
 //  1) Sabah / akşam hatırlatmaları (şirket ayarına göre, çalışan başına günde bir kez)
 //  2) Silinmiş şirketlerin 30 gün sonra kalıcı temizliği
 //  3) Eski rate-limit kayıtlarının temizliği
+//  4) Vize bitiş uyarıları (N gün kala + süresi dolunca, belge başına bir kez)
 import { deleteDocs } from './docs.ts';
 import type { Env } from '../index.ts';
 import { loadCalendar } from './timesheet.ts';
@@ -9,11 +10,12 @@ import { sendToTokens } from './push.ts';
 import { dueReminders, REMINDER_TEXT, type ReminderKind } from './reminders.ts';
 import { dayRange } from './time.ts';
 import { subscriptionUsable } from './plans.ts';
+import { sendVisaExpiryNotices } from './visa.ts';
 
 const PURGE_AFTER_S = 30 * 86400;
 
 export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)) {
-  const report = { tenants: 0, sent: 0, purged: 0 };
+  const report = { tenants: 0, sent: 0, purged: 0, visa: 0 };
   const { results: tenants } = await env.DB.prepare(
     `SELECT t.*, s.plan, s.status AS sub_status, s.seat_limit, s.trial_ends_at, s.current_period_end
      FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id
@@ -41,6 +43,12 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
     if (!due.kinds.length) continue;
     report.tenants++;
     for (const kind of due.kinds) report.sent += await sendReminder(env, t.id, t.timezone, due.date, kind);
+  }
+
+  try {
+    report.visa = await sendVisaExpiryNotices(env, now);
+  } catch (e) {
+    console.error('visa expiry', e); // hatırlatmalar ve temizlik yine çalışsın
   }
 
   // Kalıcı silme

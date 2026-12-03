@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
 import { audit, authenticate, requireRole } from '../lib/context.ts';
+import { requirePerm } from '../lib/permissions.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import { normalizeMac } from '../lib/geo.ts';
 import { isValidCidr } from '../lib/ip.ts';
@@ -45,6 +46,7 @@ function clean(b: Record<string, any>) {
 export async function workplaceRoutes(request: Request, env: Env, path: string): Promise<Response> {
   const c = await authenticate(request, env);
   requireRole(c, 'admin', 'hr');
+  if (request.method !== 'GET') requirePerm(c, 'settings');
   let p: Record<string, string> | null;
 
   if (path === '/workplaces' && request.method === 'GET') {

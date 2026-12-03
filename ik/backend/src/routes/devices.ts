@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
 import { audit, authenticate, isHR, visibleEmployeeIds } from '../lib/context.ts';
+import { can, requirePerm } from '../lib/permissions.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import { approversOf, notifyEmployees } from '../lib/push.ts';
 
@@ -41,7 +42,7 @@ export async function deviceRoutes(request: Request, env: Env, path: string, ctx
       .run();
     if (status === 'pending') {
       ctx.waitUntil(
-        approversOf(env, c.tid, c.eid)
+        approversOf(env, c.tid, c.eid, 'devices')
           .then((ids) => notifyEmployees(env, c.tid, ids, {
             title: 'Yeni cihaz onayı',
             body: 'Bir çalışan yeni telefonundan giriş yapmak istiyor.',
@@ -55,7 +56,8 @@ export async function deviceRoutes(request: Request, env: Env, path: string, ctx
 
   if (path === '/devices' && request.method === 'GET') {
     const status = url.searchParams.get('status');
-    const visible = await visibleEmployeeIds(c, env);
+    // Cihaz onay yetkisi kapalı müdür yalnızca kendi cihazlarını görür
+    const visible = c.role === 'manager' && !can(c, 'devices') ? [c.eid] : await visibleEmployeeIds(c, env);
     const where = ['d.tenant_id = ?'];
     const args: unknown[] = [c.tid];
     if (status) { where.push('d.status = ?'); args.push(status); }
@@ -77,7 +79,7 @@ export async function deviceRoutes(request: Request, env: Env, path: string, ctx
       .first<{ employee_id: string }>();
     if (!dev) throw new HttpError(404, 'Cihaz bulunamadı');
     const visible = await visibleEmployeeIds(c, env);
-    const allowed = isHR(c) || (c.role === 'manager' && visible !== 'all' && visible.includes(dev.employee_id) && dev.employee_id !== c.eid);
+    const allowed = isHR(c) || (c.role === 'manager' && can(c, 'devices') && visible !== 'all' && visible.includes(dev.employee_id) && dev.employee_id !== c.eid);
     if (!allowed) throw new HttpError(403, 'Bu işlem için yetkiniz yok');
     const stmts = [];
     if (p.action === 'approve') {

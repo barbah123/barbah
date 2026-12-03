@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { api, AttendanceEvent, Me, Today } from '../api';
+import { api, AttendanceEvent, Me, Today, can } from '../api';
 import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../signals';
 import { colors, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
@@ -80,6 +80,9 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
     : 0;
   const canManage = me.role !== 'employee';
   const isHR = me.role === 'admin' || me.role === 'hr';
+  const canApprove = can(me, 'review') || can(me, 'devices');
+  // İK her zaman; müdür ancak çalışan veya vize yetkisi açıksa kendi ekibini yönetir
+  const canEmployees = isHR || can(me, 'employees') || can(me, 'visa');
 
   return (
     <View style={s.screen}>
@@ -159,10 +162,10 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
         <Menu label="Geçmişim" onPress={() => go('History')} />
         <Menu label="Vize belgelerim" onPress={() => go('Documents')} />
         {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
-        {canManage && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
-        {isHR && <Menu label="Çalışanlar" onPress={() => go('Employees')} />}
-        {isHR && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
-        {isHR && <Menu label="Şirket ayarları ve hatırlatmalar" onPress={() => go('Company')} />}
+        {canApprove && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
+        {canEmployees && <Menu label={isHR ? 'Çalışanlar' : 'Ekibim'} onPress={() => go('Employees')} />}
+        {can(me, 'settings') && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
+        {can(me, 'settings') && <Menu label="Şirket ayarları ve hatırlatmalar" onPress={() => go('Company')} />}
       </ScrollView>
     </View>
   );

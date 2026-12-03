@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
 import { audit, authenticate, canSeeEmployee, clientIp, requireRole, visibleEmployeeIds, type Ctx } from '../lib/context.ts';
+import { can, requirePerm } from '../lib/permissions.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import { approversOf, notifyEmployees } from '../lib/push.ts';
 import { addDays, dayRange, isDate, localDate } from '../lib/time.ts';
@@ -129,6 +130,17 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     };
     const { wp, decision } = pickWorkplace(wps, sig);
 
+    // Ayarlar → Konum doğrulama: "doğrulanamayan kaydı reddet" seçiliyse kayıt hiç oluşturulmaz.
+    if (decision.status === 'flagged') {
+      const t = await env.DB.prepare('SELECT unverified_policy FROM tenants WHERE id = ?').bind(c.tid).first<{ unverified_policy: string }>();
+      if (t?.unverified_policy === 'reject') {
+        throw new HttpError(
+          422,
+          `Kayıt doğrulanamadı (${decision.reasons.map((r) => REASON_LABELS[r]).join(', ')}). İşyerinde olduğunuzdan emin olup tekrar deneyin.`
+        );
+      }
+    }
+
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO attendance_events
@@ -223,6 +235,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
   // Onay bekleyen (doğrulanamayan) kayıtlar
   if (path === '/attendance/review' && request.method === 'GET') {
     requireRole(c, 'admin', 'hr', 'manager');
+    if (!can(c, 'review')) return json([]);
     const visible = await visibleEmployeeIds(c, env);
     const scoped = visible === 'all' ? [] : visible.filter((id) => id !== c.eid); // kendi kaydını onaylayamaz
     if (visible !== 'all' && !scoped.length) return json([]);
@@ -239,6 +252,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
 
   if ((p = match('/attendance/:id/review', path)) && request.method === 'POST') {
     requireRole(c, 'admin', 'hr', 'manager');
+    requirePerm(c, 'review');
     const b = await readJson<Record<string, string>>(request);
     if (b.decision !== 'approve' && b.decision !== 'reject') throw new HttpError(400, 'decision: approve | reject');
     const ev = await env.DB.prepare(`SELECT employee_id, status, type, ts FROM attendance_events WHERE id = ? AND tenant_id = ?`)

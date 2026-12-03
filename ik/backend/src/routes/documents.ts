@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
-import { audit, authenticate, requireRole } from '../lib/context.ts';
+import { audit, authenticate, isHR, isInTeam, type Ctx } from '../lib/context.ts';
+import { requirePerm } from '../lib/permissions.ts';
 import { decryptDoc, deleteDocs, encryptDoc, MAX_DOC_BYTES, requireStorage, safeFileName, sniffType } from '../lib/docs.ts';
 import { HttpError, json, match } from '../lib/http.ts';
 import { signJWT, verifyJWT, type Claims } from '../lib/jwt.ts';
@@ -72,7 +73,7 @@ export async function documentRoutes(request: Request, env: Env, path: string): 
 
   // --- Yönetici/İK: bir çalışanın belgeleri
   if ((p = match('/employees/:id/documents', path))) {
-    requireRole(c, 'admin', 'hr');
+    await requireDocAccess(c, env, p.id);
     const emp = await env.DB.prepare('SELECT id, first_name FROM employees WHERE id = ? AND tenant_id = ?').bind(p.id, c.tid).first<any>();
     if (!emp) throw new HttpError(404, 'Çalışan bulunamadı');
 
@@ -125,7 +126,7 @@ export async function documentRoutes(request: Request, env: Env, path: string): 
   }
 
   if ((p = match('/employees/:id/documents/:doc', path)) && request.method === 'DELETE') {
-    requireRole(c, 'admin', 'hr');
+    await requireDocAccess(c, env, p.id);
     const n = await deleteDocs(env, 'id = ? AND tenant_id = ? AND employee_id = ?', p.doc, c.tid, p.id);
     if (!n) throw new HttpError(404, 'Belge bulunamadı');
     await audit(env, c, 'document.delete', 'employee_document', p.doc, { employee_id: p.id });
@@ -133,4 +134,11 @@ export async function documentRoutes(request: Request, env: Env, path: string): 
   }
 
   return json({ error: 'Bulunamadı' }, 404);
+}
+
+// İK ve yönetici her çalışanın belgesini yönetir; müdür yalnızca "manager.visa" açıksa ve yalnızca kendi ekibinde.
+async function requireDocAccess(c: Ctx, env: Env, employeeId: string): Promise<void> {
+  requirePerm(c, 'visa');
+  if (isHR(c)) return;
+  if (!(await isInTeam(c, env, employeeId))) throw new HttpError(403, 'Yalnızca kendi ekibinizin belgelerini yönetebilirsiniz');
 }

@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { api, Me, setUnauthorizedHandler } from './src/api';
+import { api, can, Me, setUnauthorizedHandler } from './src/api';
 import { onNotificationTap, registerForPush, unregisterPush } from './src/push';
 import { colors } from './src/theme';
 import AuthScreen from './src/screens/AuthScreen';
@@ -22,7 +22,7 @@ import { MyDocumentsScreen } from './src/screens/DocumentsScreens';
 
 const Stack = createNativeStackNavigator();
 const nav = createNavigationContainerRef<any>();
-const MANAGER_SCREENS = ['Review', 'Team'];
+const MANAGER_SCREENS = ['Review', 'Team', 'EmployeeDetail'];
 
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -61,9 +61,14 @@ export default function App() {
   // Bildirime dokununca ilgili ekranı aç
   useEffect(
     () =>
-      onNotificationTap((screen) => {
+      onNotificationTap((screen, data) => {
         if (!screen || !nav.isReady() || screen === 'Home') return;
         if (MANAGER_SCREENS.includes(screen) && me?.role === 'employee') return;
+        // Vize bitiş uyarısı İK'yı doğrudan çalışanın "Vize belgeleri" sekmesine götürür
+        if (screen === 'EmployeeDetail') {
+          if (typeof data.employeeId === 'string') nav.navigate('EmployeeDetail', { id: data.employeeId, tab: data.tab === 'visa' ? 'visa' : 'info' });
+          return;
+        }
         nav.navigate(screen);
       }),
     [me?.role]
@@ -105,6 +110,7 @@ export default function App() {
               <Stack.Screen name="Team">
                 {({ navigation }) => (
                   <TeamScreen
+                    canReport={can(me, 'report')}
                     onBack={() => navigation.goBack()}
                     onOpen={(r) => navigation.navigate('History', { employeeId: r.id, title: `${r.first_name} ${r.last_name}` })}
                   />
@@ -114,6 +120,7 @@ export default function App() {
               <Stack.Screen name="Employees">
                 {({ navigation }) => (
                   <EmployeesScreen
+                    me={me}
                     onBack={() => navigation.goBack()}
                     onAdd={() => navigation.navigate('AddEmployee')}
                     onOpen={(e) => navigation.navigate('EmployeeDetail', { id: e.id })}
@@ -122,10 +129,12 @@ export default function App() {
               </Stack.Screen>
               <Stack.Screen name="EmployeeDetail">
                 {({ navigation, route }) => {
-                  const id = (route.params as { id: string }).id;
+                  const { id, tab } = route.params as { id: string; tab?: 'info' | 'visa' };
                   return (
                     <EmployeeDetailScreen
+                      key={`${id}-${tab ?? ''}`}
                       id={id}
+                      initialTab={tab}
                       me={me}
                       onBack={() => navigation.goBack()}
                       onHistory={(title) => navigation.navigate('History', { employeeId: id, title })}
@@ -134,7 +143,7 @@ export default function App() {
                 }}
               </Stack.Screen>
               <Stack.Screen name="AddEmployee">
-                {({ navigation }) => <AddEmployeeScreen onBack={() => navigation.goBack()} onSaved={() => navigation.goBack()} />}
+                {({ navigation }) => <AddEmployeeScreen me={me} onBack={() => navigation.goBack()} onSaved={() => navigation.goBack()} />}
               </Stack.Screen>
               <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>

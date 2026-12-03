@@ -16,7 +16,7 @@ function shift(date: string, n: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function TeamScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (row: DailyRow) => void }) {
+export default function TeamScreen({ onBack, onOpen, canReport = true }: { onBack: () => void; onOpen: (row: DailyRow) => void; canReport?: boolean }) {
   const [date, setDate] = useState(todayISO());
   const [data, setData] = useState<Daily | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function TeamScreen({ onBack, onOpen }: { onBack: () => void; onO
       <Header
         title="Ekip durumu"
         onBack={onBack}
-        right={
+        right={canReport &&
           <Pressable hitSlop={10} onPress={async () => {
             try {
               const { url } = await api.reports.link(date.slice(0, 7));

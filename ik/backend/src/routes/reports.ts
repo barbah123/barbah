@@ -2,6 +2,7 @@
 import type { Env } from '../index.ts';
 import { authenticate, requireRole, type Ctx } from '../lib/context.ts';
 import { localClock } from '../lib/calendar.ts';
+import { can, requirePerm } from '../lib/permissions.ts';
 import { HttpError, corsHeaders, json, readJson } from '../lib/http.ts';
 import { signJWT, verifyJWT, type Claims } from '../lib/jwt.ts';
 import { addDays } from '../lib/time.ts';
@@ -91,6 +92,7 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
   requireRole(c, 'admin', 'hr', 'manager');
 
   if (path === '/reports/link' && request.method === 'POST') {
+    requirePerm(c, 'report');
     const b = await readJson<{ month?: string }>(request);
     monthRange(String(b.month));
     const t = await signJWT({ uid: c.uid, tid: c.tid, eid: c.eid, role: c.role, scope: 'report', month: b.month } as any, env.JWT_SECRET, 600);

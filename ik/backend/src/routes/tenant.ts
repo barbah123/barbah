@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
 import { audit, authenticate, requireRole } from '../lib/context.ts';
+import { parsePermissions, requirePerm, validatePermissions } from '../lib/permissions.ts';
 import { fixedHoliday, parseHHMM } from '../lib/calendar.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import { defaultKvkkText } from '../lib/kvkk.ts';
@@ -10,7 +11,11 @@ import { isDate } from '../lib/time.ts';
 const SETTINGS = [
   'name', 'timezone', 'workdays', 'work_start', 'work_end', 'late_tolerance_min',
   'morning_reminder_enabled', 'morning_reminder_time', 'evening_reminder_enabled', 'evening_reminder_time',
+  'unverified_policy', 'visa_expiry_enabled', 'visa_expiry_days',
+  'legal_name', 'tax_office', 'tax_no', 'phone', 'website', 'address',
 ] as const;
+// Serbest metin alanları ve üst sınırları (boş bırakılırsa NULL)
+const TEXT_FIELDS: Record<string, number> = { legal_name: 200, tax_office: 80, tax_no: 20, phone: 30, website: 200, address: 500 };
 
 function validTz(tz: string): boolean {
   try {
@@ -25,6 +30,8 @@ async function tenantView(env: Env, tid: string) {
   const t = await env.DB.prepare(
     `SELECT t.id, t.name, t.country, t.timezone, t.workdays, t.work_start, t.work_end, t.late_tolerance_min,
             t.morning_reminder_enabled, t.morning_reminder_time, t.evening_reminder_enabled, t.evening_reminder_time,
+            t.unverified_policy, t.visa_expiry_enabled, t.visa_expiry_days, t.permissions,
+            t.legal_name, t.tax_office, t.tax_no, t.phone, t.website, t.address,
             t.kvkk_version, t.kvkk_text IS NOT NULL AS kvkk_custom, t.created_at,
             s.plan, s.status AS subscription_status, s.seat_limit, s.trial_ends_at, s.current_period_end,
             (SELECT COUNT(*) FROM employees e WHERE e.tenant_id = t.id AND e.status = 'active') AS active_employees
@@ -37,6 +44,8 @@ async function tenantView(env: Env, tid: string) {
     workdays: JSON.parse(t.workdays),
     morning_reminder_enabled: !!t.morning_reminder_enabled,
     evening_reminder_enabled: !!t.evening_reminder_enabled,
+    visa_expiry_enabled: !!t.visa_expiry_enabled,
+    permissions: parsePermissions(t.permissions),
     kvkk_custom: !!t.kvkk_custom,
     plan_name: PLANS[t.plan as keyof typeof PLANS]?.name ?? t.plan,
   };
@@ -54,9 +63,16 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
 
   if (path === '/tenant' && request.method === 'PUT') {
     requireRole(c, 'admin', 'hr');
+    requirePerm(c, 'settings');
     const b = await readJson<Record<string, any>>(request);
     const sets: string[] = [];
     const args: unknown[] = [];
+    if (b.permissions !== undefined) {
+      // Yetkileri yalnızca yönetici değiştirir (İK kendi yetkisini açamasın).
+      requireRole(c, 'admin');
+      sets.push('permissions = ?');
+      args.push(JSON.stringify(validatePermissions(b.permissions)));
+    }
     for (const k of SETTINGS) {
       if (b[k] === undefined) continue;
       let v = b[k];
@@ -78,6 +94,16 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
         v = Math.round(Number(v));
         if (!(v >= 0 && v <= 180)) throw new HttpError(400, 'Tolerans 0–180 dk olmalı');
       }
+      if (k === 'unverified_policy' && v !== 'review' && v !== 'reject') throw new HttpError(400, "unverified_policy: 'review' | 'reject'");
+      if (k === 'visa_expiry_days') {
+        v = Math.round(Number(v));
+        if (!(v >= 1 && v <= 180)) throw new HttpError(400, 'Vize uyarısı 1–180 gün önce olmalı');
+      }
+      if (k in TEXT_FIELDS) {
+        v = v === null ? null : String(v).trim().slice(0, TEXT_FIELDS[k]) || null;
+        if (k === 'tax_no' && v && !/^\d{10,11}$/.test(v)) throw new HttpError(400, 'Vergi/TC kimlik no 10 veya 11 haneli olmalı');
+        if (k === 'website' && v && !/^https?:\/\/\S+\.\S+$/.test(v)) throw new HttpError(400, 'Web sitesi http(s):// ile başlamalı');
+      }
       if (k.endsWith('_enabled')) v = v ? 1 : 0;
       sets.push(`${k} = ?`);
       args.push(v);
@@ -90,7 +116,6 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
     return json(await tenantView(env, c.tid));
   }
 
-  // Şirkete özel KVKK metni; metin değişince sürüm artar ve herkesten yeniden onay istenir.
   // Denetim kaydı: kim, ne zaman, ne yaptı (en yeni önce, sayfalı)
   if (path === '/tenant/audit' && request.method === 'GET') {
     requireRole(c, 'admin', 'hr');
@@ -109,6 +134,7 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
     return json(results.map((r) => ({ ...r, data: r.data ? JSON.parse(r.data) : null })));
   }
 
+  // Şirkete özel KVKK metni; metin değişince sürüm artar ve herkesten yeniden onay istenir.
   if (path === '/tenant/kvkk' && request.method === 'GET') {
     requireRole(c, 'admin', 'hr');
     const t = await env.DB.prepare('SELECT name, kvkk_text, kvkk_version FROM tenants WHERE id = ?').bind(c.tid).first<any>();
@@ -147,6 +173,7 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
   }
   if (path === '/tenant/holidays' && request.method === 'POST') {
     requireRole(c, 'admin', 'hr');
+    requirePerm(c, 'settings');
     const b = await readJson<Record<string, any>>(request);
     requireFields(b, ['date', 'name']);
     if (!isDate(b.date)) throw new HttpError(400, 'Tarih YYYY-AA-GG olmalı');
@@ -158,6 +185,7 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
   }
   if ((p = match('/tenant/holidays/:id', path)) && request.method === 'DELETE') {
     requireRole(c, 'admin', 'hr');
+    requirePerm(c, 'settings');
     await env.DB.prepare('DELETE FROM holidays WHERE id = ? AND tenant_id = ?').bind(p.id, c.tid).run();
     return json({ ok: true });
   }

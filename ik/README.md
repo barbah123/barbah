@@ -139,18 +139,19 @@ anında geçersiz olur ve cihazları iptal edilir.
 |---|---|---|
 | POST | `/auth/setup` | Yeni şirket + ilk admin + 30 gün deneme (`accept_terms` zorunlu) |
 | POST | `/auth/login` | Giriş (hız sınırlı) |
-| GET/POST | `/employees/:id/documents` | Vize belgeleri: listele / yükle (admin, İK; içerik açılamaz) |
-| DELETE | `/employees/:id/documents/:doc` | Belgeyi sil (admin, İK) |
+| GET/POST | `/employees/:id/documents` | Vize belgeleri: listele / yükle (admin, İK; `manager.visa` açıksa müdür kendi ekibine; içerik açılamaz) |
+| DELETE | `/employees/:id/documents/:doc` | Belgeyi sil (aynı yetki) |
 | GET | `/me/documents`, `/me/documents/:id/link` | Çalışanın kendi belgeleri; 5 dk geçerli açma bağlantısı |
 | GET | `/documents/file?t=` | Belgeyi aç/indir (yalnızca bağlantıyı alan çalışan) |
 | POST | `/auth/invite-info`, `/auth/accept-invite` | Aktivasyon kodunu doğrula / hesabı aç veya parolayı sıfırla |
-| GET | `/me` | Profil + rol + abonelik durumu + KVKK onayı gerekli mi |
+| GET | `/me` | Profil + rol + `permissions` (yapabildikleri) + abonelik durumu + KVKK onayı gerekli mi |
 | GET/POST | `/me/consent` | KVKK metni / onay |
 | PUT/DELETE | `/me/push-token` | Bildirim anahtarı |
 | PUT | `/me/password` | Parola değiştir |
 | POST | `/me/delete` | Hesabımı sil |
 | GET | `/me/network` | Sunucunun gördüğü IP (işyeri kurulumu) |
-| GET/PUT | `/tenant` | Şirket ayarları: çalışma günleri, mesai, tolerans, hatırlatmalar |
+| GET/PUT | `/tenant` | Şirket ayarları: kimlik/vergi bilgileri, çalışma günleri, mesai, tolerans, hatırlatmalar, doğrulama politikası, vize uyarısı, `permissions` (yalnızca admin) |
+| GET | `/tenant/audit?before=&action=` | Denetim kaydı (admin, İK) |
 | GET/PUT | `/tenant/kvkk` | Şirkete özel aydınlatma metni (değişince sürüm artar) |
 | GET/POST/DELETE | `/tenant/holidays` | Tatil takvimi |
 | POST | `/tenant/delete` | Şirket hesabını sil (30 gün sonra kalıcı silme) |
@@ -170,6 +171,24 @@ anında geçersiz olur ve cihazları iptal edilir.
 | GET/PUT/POST | `/platform/...` | Platform yönetimi (bkz. URUN.md) |
 | GET | `/legal/privacy`, `/legal/terms`, `/legal/support` | Mağaza için yasal sayfalar |
 | POST | `/internal/tick` | Cron yedek tetikleyici (`X-Cron-Secret`) |
+
+### Rol yetkileri (Ayarlar → Roller ve yetkiler)
+
+Yönetici (admin) her şeyi yapar. Şirket şu anahtarları açıp kapatabilir; sunucu her istekte kontrol eder,
+uygulama menüleri `/me` içindeki `permissions` listesine göre görünür:
+
+| Anahtar | Varsayılan | Etkisi |
+|---|---|---|
+| `manager.review` | açık | Müdür ekibinin doğrulanamayan kayıtlarını onaylar (kapalıysa bildirim İK'ya gider) |
+| `manager.devices` | açık | Müdür ekibinin yeni cihazını onaylar (kapalıysa bildirim İK'ya gider) |
+| `manager.report` | kapalı | Müdür Excel puantaj indirir |
+| `manager.employees` | kapalı | Müdür **yalnızca kendi ekibine** çalışan ekler, düzenler, kod üretir (rol veremez, işten çıkaramaz) |
+| `manager.visa` | kapalı | Müdür kendi ekibine vize belgesi yükler/siler |
+| `hr.settings` | açık | İK şirket ayarlarını, tatilleri ve işyerlerini değiştirir |
+
+`unverified_policy`: `review` (varsayılan; doğrulanamayan kayıt onaya düşer) veya `reject` (kayıt hiç alınmaz, çalışana neden söylenir).
+
+**Vize bitiş uyarısı:** cron, `visa_expiry_days` gün kala ve süre dolunca çalışana ve İK'ya birer kez bildirim gönderir (yerel saat 09:00–18:00).
 
 ## Geliştirme
 

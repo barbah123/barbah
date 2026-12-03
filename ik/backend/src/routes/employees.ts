@@ -1,5 +1,6 @@
 import type { Env } from '../index.ts';
-import { audit, authenticate, canSeeEmployee, isHR, requireRole, type Ctx } from '../lib/context.ts';
+import { audit, authenticate, canSeeEmployee, isHR, isInTeam, requireRole, type Ctx } from '../lib/context.ts';
+import { requirePerm } from '../lib/permissions.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import type { Role } from '../lib/jwt.ts';
 import { generateInviteCode, hashInviteCode, INVITE_TTL_S } from '../lib/invite.ts';
@@ -97,8 +98,13 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
   }
 
   if (path === '/employees' && request.method === 'POST') {
-    requireRole(c, 'admin', 'hr');
+    requirePerm(c, 'employees');
     const b = await readJson<Record<string, any>>(request);
+    if (!isHR(c)) {
+      // Müdür yalnızca kendi ekibine, yalnızca "çalışan" rolüyle ekler.
+      if (b.role !== undefined && b.role !== 'employee') throw new HttpError(403, 'Müdürler yalnızca çalışan rolüyle ekleyebilir');
+      b.manager_id = c.eid;
+    }
     requireFields(b, ['first_name', 'last_name']);
     await assertRefs(env, c.tid, b);
     await assertSeat(env, c);
@@ -119,8 +125,9 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
 
   // Aktivasyon kodu (ilk giriş) / parola sıfırlama kodu üret
   if ((p = match('/employees/:id/invite', path)) && request.method === 'POST') {
-    requireRole(c, 'admin', 'hr');
+    await requireEmployeeManage(c, env, p.id);
     const b = await readJson<Record<string, any>>(request).catch(() => ({}) as Record<string, any>);
+    if (!isHR(c) && b.role !== undefined && b.role !== 'employee') throw new HttpError(403, 'Müdürler yalnızca çalışan rolü verebilir');
     const emp = await env.DB.prepare(`SELECT status FROM employees WHERE id = ? AND tenant_id = ?`)
       .bind(p.id, c.tid)
       .first<{ status: string }>();
@@ -150,8 +157,13 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
   }
 
   if ((p = match('/employees/:id', path)) && request.method === 'PUT') {
-    requireRole(c, 'admin', 'hr');
+    await requireEmployeeManage(c, env, p.id);
     const b = await readJson<Record<string, any>>(request);
+    if (!isHR(c)) {
+      // Müdür ekibinden birini başka birine bağlayamaz, rol veremez.
+      if (b.role !== undefined) throw new HttpError(403, 'Rol değişikliği için İK yetkisi gerekli');
+      if (b.manager_id !== undefined && b.manager_id !== c.eid) throw new HttpError(403, 'Çalışanı başka bir yöneticiye bağlamak için İK yetkisi gerekli');
+    }
     await assertRefs(env, c.tid, b);
     if (b.manager_id === p.id) throw new HttpError(400, 'Çalışan kendi yöneticisi olamaz');
     const cols = FIELDS.filter((f) => b[f] !== undefined);
@@ -198,4 +210,11 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
   }
 
   throw new HttpError(404, 'Bulunamadı');
+}
+
+// İK her çalışanı düzenler; müdür yalnızca "manager.employees" açıksa ve yalnızca kendi ekibini.
+async function requireEmployeeManage(c: Ctx, env: Env, employeeId: string): Promise<void> {
+  requirePerm(c, 'employees');
+  if (isHR(c)) return;
+  if (!(await isInTeam(c, env, employeeId))) throw new HttpError(403, 'Yalnızca kendi ekibinizi düzenleyebilirsiniz');
 }

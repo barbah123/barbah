@@ -54,10 +54,11 @@ export async function unregisterPush() {
 }
 
 // Bildirime dokunulunca açılacak ekran (sunucu data.screen gönderir)
-export function onNotificationTap(handler: (screen: string | undefined) => void) {
+export function onNotificationTap(handler: (screen: string | undefined, data: Record<string, unknown>) => void) {
   if (Platform.OS === 'web') return () => {};
   const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-    handler(r.notification.request.content.data?.screen as string | undefined);
+    const data = (r.notification.request.content.data ?? {}) as Record<string, unknown>;
+    handler(data.screen as string | undefined, data);
   });
   return () => sub.remove();
 }

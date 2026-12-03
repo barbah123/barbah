@@ -153,7 +153,12 @@ export default {
         const names: Record<number, string> = { 1: 'cycle', 2: 'trader', 3: 'scan', 4: 'trader_report', 5: 'trader_attempt', 6: 'gold', 7: 'kk', 8: 'telegram_error', 9: 'gapscan', 10: 'insider' };
         const jobs: Record<string, unknown> = {};
         let newestAge: number | null = null;
+        let paused = false;
         for (const r of results) {
+          if (r.id === PAUSE_ID) {
+            paused = r.cron === 'paused';
+            continue;
+          }
           const age = Math.round(
             Date.now() / 1000 - new Date(r.at.replace(' ', 'T') + 'Z').getTime() / 1000
           );
@@ -162,9 +167,31 @@ export default {
         }
         return json({
           ok: true,
+          paused,
           jobs,
           cronHealthy: newestAge != null && newestAge < 900,
         });
+      }
+
+      // Yönetici: tüm zamanlanmış işleri duraklat/sürdür (body: {paused: bool}).
+      // Tetikleyiciler (CF cron, DO alarmı, GitHub tick) çalışmaya devam eder
+      // ama hiçbir iş koşmaz; sürdürünce ilk vuruşta kaldığı yerden devam eder.
+      if (path === '/api/admin/pause' && request.method === 'POST') {
+        let body: any;
+        try {
+          body = await request.json();
+        } catch {
+          return error('Geçersiz istek gövdesi');
+        }
+        if (typeof body.paused !== 'boolean') return error('paused (true/false) gerekli');
+        await env.DB
+          .prepare(
+            `INSERT INTO cron_heartbeat (id, cron, at) VALUES (?, ?, datetime('now'))
+             ON CONFLICT(id) DO UPDATE SET cron = excluded.cron, at = excluded.at`
+          )
+          .bind(PAUSE_ID, body.paused ? 'paused' : 'running')
+          .run();
+        return json({ ok: true, paused: body.paused });
       }
 
       // Veri sağlayıcı tanısı: hangi kaynak aktif + Massive testi (anahtar sızdırmaz)
@@ -317,6 +344,7 @@ export default {
       if (path === '/api/cron/tick' && request.method === 'POST') {
         // Kaynak izi: iç alarm mı, dış dürtü (GitHub/manuel) mü — health'te görünür
         const source = request.headers.get('X-Tick-Source') === 'alarm' ? 'alarm' : 'tick';
+        if (await isPaused(env.DB)) return json({ ok: true, paused: true, ran: [] });
         const d = new Date();
         // Altın bekçisi her vuruşta; ABD işleri yalnızca seans penceresinde
         // (hafta içi 13-21 UTC — alarmın eski kapısı buraya taşındı)
@@ -745,6 +773,7 @@ export default {
         // yalnızca alarmın kurulu olduğunu garantiler (yukarıda armScheduler) —
         // alarm zinciri kopmuşsa en geç 5 dk içinde yeniden kurulur.
         if (kind === 'trader') return;
+        if (await isPaused(env.DB)) return;
         // Kısa işler (cycle/scan) SELF üzerinden taze bütçeyle koşar
         if (env.SELF) {
           try {
@@ -808,12 +837,26 @@ async function claimJob(db: D1Database, kind: JobKind, source: string): Promise<
   return (res.meta?.changes ?? 0) > 0;
 }
 
+// Genel duraklatma anahtarı: cron_heartbeat'te ayrılmış satır (cron='paused').
+// Tüm zamanlanmış işler (CF cron, DO alarmı, GitHub tick) runScheduledJob'dan
+// geçtiği için tek kapı burası; /api/admin/pause ile açılıp kapanır.
+const PAUSE_ID = 11;
+
+async function isPaused(db: D1Database): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT cron FROM cron_heartbeat WHERE id = ?')
+    .bind(PAUSE_ID)
+    .first<{ cron: string }>();
+  return row?.cron === 'paused';
+}
+
 export async function runScheduledJob(
   env: Env,
   kind: JobKind,
   source: string
 ): Promise<boolean> {
   try {
+    if (await isPaused(env.DB)) return false;
     if (!(await claimJob(env.DB, kind, source))) return false;
 
     if (kind === 'scan') {

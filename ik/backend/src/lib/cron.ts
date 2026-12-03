@@ -68,7 +68,7 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
   for (const { id } of dead) {
     await deleteDocs(env, 'tenant_id = ?', id);
     await env.DB.batch(
-      ['attendance_events', 'timesheet_signoffs', 'leave_requests', 'leave_adjustments', 'leave_types', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
+      ['attendance_events', 'timesheet_signoffs', 'employee_profiles', 'employee_education', 'leave_requests', 'leave_adjustments', 'leave_types', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
         'deletion_requests', 'audit_log', 'users', 'employees', 'workplaces', 'departments', 'subscriptions']
         .map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE tenant_id = ?`).bind(id))
         .concat(env.DB.prepare('DELETE FROM tenants WHERE id = ?').bind(id))

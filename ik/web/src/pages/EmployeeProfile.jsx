@@ -5,6 +5,7 @@ import VisaDocs from './VisaDocs';
 import MonthTimesheet from '../components/MonthTimesheet';
 import EmployeeLeaves, { LeaveBalanceMini } from '../components/EmployeeLeaves';
 import { defaultMonth } from '../data/timesheet';
+import PersonalInfo from '../components/PersonalInfo';
 
 // Sekme ve ay adreste tutulur: rapordan veya bildirimden doğrudan "Giriş-Çıkış · Kasım" açılabilir
 const TABS = [
@@ -58,18 +59,12 @@ export default function EmployeeProfile() {
         <div className="col" style={{ flex: '2 1 460px' }}>
           {tab === 'kisisel' && (
             <>
-              <Card title="Temel Bilgiler">
+              <Card title="Temel bilgiler">
                 <KV k="Ad Soyad">{e.name}</KV>
-                <KV k="Doğum Tarihi">{e.birthDate}</KV>
                 <KV k="E-posta (iş)">{e.email}</KV>
-                <KV k="Telefon">{e.phone}</KV>
-                <KV k="Adres">{e.address}</KV>
+                <KV k="Telefon (iş)">{e.phone}</KV>
               </Card>
-              <Card title="Acil Durum Kişisi">
-                <KV k="Ad">{e.emergency.name}</KV>
-                <KV k="Yakınlık">{e.emergency.relation}</KV>
-                <KV k="Telefon">{e.emergency.phone}</KV>
-              </Card>
+              <PersonalInfo employee={e} />
             </>
           )}
           {tab === 'is' && (

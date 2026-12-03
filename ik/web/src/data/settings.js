@@ -191,6 +191,8 @@ const ACTIONS = {
   'leave.request:leave': ['İzin talep etti', 'leave'], 'leave.approve:leave': ['İzni onayladı', 'leave'], 'leave.reject:leave': ['İzni reddetti', 'leave'],
   'leave.cancel:leave': ['İzni iptal etti', 'leave'], 'leave.create:leave': ['Çalışan adına izin girdi', 'leave'], 'leave.adjust:leave': ['İzin bakiyesini düzeltti', 'leave'],
   'leave_type.update:leave_type': ['İzin türünü güncelledi', 'settings'],
+  'profile.update:employee': ['Kişisel bilgileri güncelledi', 'employee'], 'profile.education:employee': ['Eğitim bilgisini güncelledi', 'employee'],
+  'profile.reveal:employee': ['Hassas kişisel bilgiyi görüntüledi', 'employee'],
   'create:department': ['Birim ekledi', 'settings'], 'update:department': ['Birimi güncelledi', 'settings'], 'delete:department': ['Birimi sildi', 'settings'],
   'delete_account:user': ['Hesabını sildi', 'employee'],
   'create:holiday': ['Şirket tatili ekledi', 'settings'], 'delete:holiday': ['Şirket tatilini kaldırdı', 'settings'],

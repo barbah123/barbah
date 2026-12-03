@@ -177,6 +177,9 @@ anında geçersiz olur ve cihazları iptal edilir.
 | POST | `/leaves/:id/decide`, `/leaves/:id/cancel` | Onay / ret (ret gerekçeli); İK onaylı izni iptal eder |
 | GET | `/employees/:id/leaves` | Çalışan kartı: bakiye, talepler, düzeltmeler |
 | POST | `/employees/:id/leave-adjustments` | Devir / avans / düzeltme (`days` ±, yarım gün katı) |
+| GET / PUT | `/employees/:id/profile`, `/me/profile` | Özlük bilgileri (vatandaşlık, aile, adres, banka, iletişim, acil durum) + doluluk oranı; hassas alanlar maskeli |
+| POST | `/employees/:id/profile/reveal` | `{field}` — kimlik no / engel derecesi / hesap no / IBAN'ı açar; denetim kaydına yazılır |
+| POST / PUT / DELETE | `/employees/:id/education[/:eid]` | Eğitim geçmişi (İK); özet: eğitim durumu, en yüksek seviye, son kurum, bölüm |
 | GET | `/me/timesheet?month=` | Çalışanın aylık puantajı: günler, toplamlar, iz (SHA-256), onay durumu |
 | POST | `/me/timesheet/sign` | `{month, decision: approve\|dispute, hash, note}` — ay sonu onayı / itiraz |
 | GET | `/employees/:id/timesheet?month=` | Yönetici/İK: çalışanın ayı + onay geçmişi (zaman, IP, cihaz) |
@@ -207,6 +210,13 @@ Yıllık izin hakkı işe giriş ve doğum tarihinden hesaplanır (4857 s. Kanun
 18 yaş altı / 50 yaş üstü en az 20 gün); hafta sonu ve resmi tatiller yıllık izinden düşmez, arife yarım gün sayılır.
 Onaylı izin günleri puantajda "gelmedi" sayılmaz, günlük ekranda "İzinli" görünür ve o gün sabah hatırlatması gitmez.
 Çalışan kendi bakiyesini aşan yıllık izin isteyemez; İK avans olarak girebilir (bakiye eksiye düşer).
+
+**Özlük bilgileri:** İK tüm alanları görür ve düzenler; çalışan kendi kaydında adres, iletişim, acil durum, aile ve banka
+bilgisini değiştirebilir; yönetici ekibi için yalnızca iletişim ve acil durum bilgisini görür. T.C. kimlik no (sağlama),
+IBAN (mod-97) ve e-posta/telefon sunucuda doğrulanır. Kimlik no, engel derecesi (KVKK md. 6 özel nitelikli veri), hesap no ve
+IBAN `DOCS_KEY`'den şirkete özel türetilen anahtarla AES-GCM şifreli saklanır (çalışan + alan adına bağlı); ekranda son 4
+hanesi görünür, açılması `profile.reveal` olarak denetime yazılır. Askerlik durumu yalnızca T.C. vatandaşı erkeklerde
+doluluk oranına sayılır.
 
 **Aylık puantaj onayı:** Ayın son günü 17:00'den sonra herkese "puantajını incele" bildirimi, ayın 3'ü
 10:00'dan sonra onaylamayanlara hatırlatma gider. Çalışan "Onaylıyorum" dediğinde ekranda gördüğü kayıtların

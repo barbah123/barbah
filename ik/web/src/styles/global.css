@@ -615,3 +615,31 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 }
 .rep__table td, .rep__table th { white-space: nowrap; }
 .rep__table td.lv__note { white-space: normal; min-width: 180px; }
+
+/* Kişisel bilgiler (özlük) */
+.pi { display: flex; flex-direction: column; gap: var(--space-4, 16px); }
+.pi__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; }
+.pi__row { min-width: 0; }
+.pi__row--wide { grid-column: 1 / -1; }
+.pi__label { font-size: var(--fs-sm, 13px); color: var(--color-text-muted); margin-bottom: 2px; }
+.pi__val { display: flex; align-items: center; gap: 6px; min-height: 24px; overflow-wrap: anywhere; }
+.pi__masked { letter-spacing: 1px; }
+.pi__icon { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
+.pi__icon:hover { background: var(--color-divider); color: inherit; }
+.pi__icon:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.pi__actions { display: inline-flex; align-items: center; gap: 8px; }
+.pi__form { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.pi__form .pi__grid { gap: 12px 16px; }
+.pi__foot { display: flex; justify-content: flex-end; gap: 8px; }
+.pi__edu { list-style: none; margin: 14px 0 0; padding: 0; }
+.pi__edu li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--color-divider); }
+.pi__edu + .pi__form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-divider); }
+.pi__pct { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.pi__pct b { font-size: 28px; font-weight: 700; }
+.pi__counts { display: flex; gap: 28px; margin: 12px 0 6px; }
+.pi__counts div { display: flex; flex-direction: column; }
+.pi__counts b { font-size: var(--fs-lg); }
+.pi__missing { margin: 8px 0 0; padding-left: 18px; columns: 2; font-size: var(--fs-sm, 13px); }
+.linkbtn.danger { color: #b42318; }
+@media (max-width: 640px) { .pi__grid { grid-template-columns: 1fr; } .pi__missing { columns: 1; } }
+@media print { .pi__icon, .pi__actions { display: none; } }

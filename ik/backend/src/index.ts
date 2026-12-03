@@ -4,6 +4,7 @@ import { departmentRoutes } from './routes/departments.ts';
 import { deviceRoutes } from './routes/devices.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { leaveRoutes } from './routes/leaves.ts';
+import { profileRoutes } from './routes/profile.ts';
 import { timesheetRoutes } from './routes/timesheets.ts';
 import { employeeRoutes } from './routes/employees.ts';
 import { legalRoutes } from './routes/legal.ts';
@@ -60,6 +61,9 @@ export default {
       }
       if (path === '/documents/file' || path.startsWith('/me/documents') || /^\/employees\/[^/]+\/documents(\/|$)/.test(path)) {
         return await documentRoutes(request, env, path);
+      }
+      if (/^\/me\/(profile|education)(\/|$)/.test(path) || /^\/employees\/[^/]+\/(profile|education)(\/|$)/.test(path)) {
+        return await profileRoutes(request, env, path);
       }
       if (path.startsWith('/me/leaves') || /^\/employees\/[^/]+\/leave/.test(path)) {
         return await leaveRoutes(request, env, path, ctx);

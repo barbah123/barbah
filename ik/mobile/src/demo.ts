@@ -1,5 +1,6 @@
 // Demo API: sunucu olmadan, telefonda/tarayıcıda örnek verilerle gezilebilen önizleme.
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
+import { matchesQuery } from './text';
 import type {
   AttendanceEvent, Daily, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
   PunchInput, Role, TenantSettings, Today, Workplace,
@@ -252,7 +253,7 @@ export function createDemoApi() {
     },
     employees: {
       list: async (p: { q?: string; status?: string } = {}) =>
-        wait(emps.filter((e) => !p.q || `${e.first_name} ${e.last_name} ${e.title}`.toLocaleLowerCase('tr').includes(p.q.toLocaleLowerCase('tr'))) as Employee[]),
+        wait(emps.filter((e) => !p.q || matchesQuery(p.q, [e.first_name, e.last_name, e.email, e.title, e.department_name])) as Employee[]),
       async create(b: Record<string, unknown>) {
         const e = mk(id(), String(b.first_name), String(b.last_name), String(b.title ?? ''), String(b.department_id ?? 'dep-yaz'), null, 9 * 60, 18 * 60);
         e.email = (b.email as string) || null;

@@ -39,11 +39,33 @@ export default function EmployeesScreen({
         keyExtractor={(e) => e.id}
         ListHeaderComponent={
           <>
-            <Input placeholder="Ara (ad, e-posta, unvan)" value={query} onChangeText={setQuery} autoCapitalize="none" />
+            <Button title="+ Çalışan ekle" onPress={onAdd} style={{ marginBottom: 12 }} />
+            <View style={[s.row, { gap: 8 }]}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  placeholder="Ara: ad, unvan, birim"
+                  value={query}
+                  onChangeText={setQuery}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="no"
+                  // Tarayıcının giriş ekranındaki e-postayı buraya doldurmaması için
+                  {...({ name: 'employee-search', 'data-lpignore': 'true' } as object)}
+                />
+              </View>
+              {query ? <Button title="Temizle" variant="outline" onPress={() => setQuery('')} style={{ marginBottom: 12 }} /> : null}
+            </View>
+            {list && (
+              <Text style={[s.sub, { marginBottom: 8 }]}>
+                {query ? `"${query}" aramasına uyan ${list.length} kişi` : `Toplam ${list.length} çalışan`}
+              </Text>
+            )}
             <ErrorText text={error} />
           </>
         }
-        ListEmptyComponent={list ? <Empty text="Çalışan bulunamadı" /> : null}
+        ListEmptyComponent={list ? <Empty text={query ? "Aramaya uyan çalışan yok" : "Henüz çalışan yok"} /> : null}
         renderItem={({ item: e }) => (
           <Pressable onPress={() => onOpen(e)}>
             <Card>

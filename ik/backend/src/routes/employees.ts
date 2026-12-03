@@ -4,6 +4,7 @@ import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts'
 import type { Role } from '../lib/jwt.ts';
 import { generateInviteCode, hashInviteCode, INVITE_TTL_S } from '../lib/invite.ts';
 import { isDate } from '../lib/time.ts';
+import { matchesQuery } from '../lib/text.ts';
 
 // Çalışanın düzenlenebilir alanları
 const FIELDS = [
@@ -79,10 +80,6 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
     const args: unknown[] = [c.tid];
     if (status !== 'all') { where.push('e.status = ?'); args.push(status); }
     if (dept) { where.push('e.department_id = ?'); args.push(dept); }
-    if (q) {
-      where.push(`(e.first_name || ' ' || e.last_name LIKE ? OR e.email LIKE ? OR e.title LIKE ?)`);
-      args.push(`%${q}%`, `%${q}%`, `%${q}%`);
-    }
     const cols = isHR(c)
       ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.workplace_id, u.role, u.id IS NOT NULL AS has_account,
          EXISTS (SELECT 1 FROM invites i WHERE i.employee_id = e.id AND i.used_at IS NULL AND i.expires_at > unixepoch()) AS invite_pending`
@@ -94,8 +91,9 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
        WHERE ${where.join(' AND ')} ORDER BY e.first_name, e.last_name`
     )
       .bind(...args)
-      .all();
-    return json(results);
+      .all<Record<string, any>>();
+    // SQLite LIKE Türkçe harfleri (ş/ı/ğ…) ayırt edemediği için arama burada yapılır.
+    return json(q ? results.filter((r) => matchesQuery(q, [r.first_name, r.last_name, r.email, r.title, r.department_name])) : results);
   }
 
   if (path === '/employees' && request.method === 'POST') {

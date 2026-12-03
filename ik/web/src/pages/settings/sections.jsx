@@ -290,6 +290,7 @@ const PERMS = [
   { label: 'Ekibinin günlük durumunu görür', admin: true, hr: true, manager: true, employee: false },
   { label: 'Doğrulanamayan kayıtları onaylar', admin: true, hr: true, manager: 'manager.review', employee: false },
   { label: 'Yeni cihaz taleplerini onaylar', admin: true, hr: true, manager: 'manager.devices', employee: false },
+  { label: 'Ekibinin izin taleplerini onaylar / reddeder', admin: true, hr: true, manager: 'manager.leaves', employee: false, note: 'Kapalıysa talepler İK’ya düşer.' },
   { label: 'Puantajı Excel olarak indirir', admin: true, hr: true, manager: 'manager.report', employee: false },
   { label: 'Çalışan ekler, düzenler, davet kodu üretir', admin: true, hr: true, manager: 'manager.employees', employee: false },
   { label: 'Vize belgesi yükler ve siler', admin: true, hr: true, manager: 'manager.visa', employee: false, note: 'İçeriği yalnızca belgenin sahibi açar.' },
@@ -477,7 +478,7 @@ export function Kvkk() {
 }
 
 // --------------------------------------------------------------------------- Denetim kaydı
-const KINDS = { '': 'Tüm işlemler', attendance: 'Giriş-çıkış', employee: 'Çalışan', device: 'Cihaz', document: 'Belge', settings: 'Ayarlar' };
+const KINDS = { '': 'Tüm işlemler', attendance: 'Giriş-çıkış', leave: 'İzin', employee: 'Çalışan', device: 'Cihaz', document: 'Belge', settings: 'Ayarlar' };
 export function Audit() {
   const all = useAudit();
   const [kind, setKind] = useState('');

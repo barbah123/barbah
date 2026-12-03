@@ -1,8 +1,9 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Card, Button, Face, KV, Progress } from '../components/ui';
+import { Card, Button, Face, KV } from '../components/ui';
 import { findEmployee, useEmployees } from '../data/store';
 import VisaDocs from './VisaDocs';
 import MonthTimesheet from '../components/MonthTimesheet';
+import EmployeeLeaves, { LeaveBalanceMini } from '../components/EmployeeLeaves';
 import { defaultMonth } from '../data/timesheet';
 
 // Sekme ve ay adreste tutulur: rapordan veya bildirimden doğrudan "Giriş-Çıkış · Kasım" açılabilir
@@ -10,7 +11,6 @@ const TABS = [
   ['kisisel', 'Kişisel'], ['is', 'İş Bilgileri'], ['giris-cikis', 'Giriş-Çıkış'], ['izin', 'İzin'],
   ['belgeler', 'Belgeler'], ['vize', 'Vize Belgeleri'], ['zimmet', 'Zimmet'], ['notlar', 'Notlar'],
 ];
-const statusLabel = { pending: 'Onay bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' };
 
 export default function EmployeeProfile() {
   const { id } = useParams();
@@ -87,16 +87,7 @@ export default function EmployeeProfile() {
               </Card>
             </>
           )}
-          {tab === 'izin' && (
-            <Card title="İzin Geçmişi" action={<Link to="/izinler" className="btn btn--primary">+ İzin Talebi</Link>}>
-              {e.leaves.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Kayıtlı izin yok.</div>}
-              {e.leaves.map((l) => (
-                <KV key={l.range} k={l.range}>
-                  {l.type} · {l.days} · <span style={{ color: l.status === 'pending' ? 'var(--color-warn-text)' : 'inherit' }}>{statusLabel[l.status]}</span>
-                </KV>
-              ))}
-            </Card>
-          )}
+          {tab === 'izin' && <EmployeeLeaves employee={e} />}
           {tab === 'vize' && <VisaDocs employee={e} />}
           {tab === 'belgeler' && (
             <Card title="Belgeler" action={<Button>Yükle</Button>}>
@@ -119,10 +110,7 @@ export default function EmployeeProfile() {
         </div>
 
         <aside className="col" style={{ flex: '1 1 260px' }}>
-          <Card title="İzin Bakiyesi">
-            <BalanceRow label="Yıllık izin" b={e.leaveBalance.annual} />
-            <BalanceRow label="Mazeret izni" b={e.leaveBalance.excuse} last />
-          </Card>
+          <LeaveBalanceMini employee={e} onOpen={() => go('izin')} />
           <Card title="Ekip">
             <div className="muted small">Yöneticisi</div>
             <div style={{ fontWeight: 500, margin: '2px 0 10px' }}>{e.manager}</div>
@@ -133,17 +121,5 @@ export default function EmployeeProfile() {
       </section>
       )}
     </>
-  );
-}
-
-function BalanceRow({ label, b, last }) {
-  const left = b.total - b.used;
-  return (
-    <div style={{ marginBottom: last ? 0 : 14 }}>
-      <div className="small" style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span>{label}</span><b>{left} / {b.total} gün</b>
-      </div>
-      <div style={{ marginTop: 6 }}><Progress value={left} max={b.total} /></div>
-    </div>
   );
 }

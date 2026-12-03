@@ -20,11 +20,12 @@ const FILTERS = [
   ['iceride', 'İçeride'],
   ['cikti', 'Çıktı'],
   ['gelmedi', 'Gelmedi'],
+  ['izinli', 'İzinli'],
   ['gec', 'Geç kalan'],
   ['onay', 'Onay bekleyen'],
 ];
 // Onay bekleyen girişi olan kişi işe gelmiştir: "Gelmedi" sayılmaz
-const pass = (f, r) => !f || (f === 'gec' ? r.late_minutes > 0 : f === 'onay' ? r.flagged > 0 : f === 'gelmedi' ? r.state === 'gelmedi' && !r.flagged : r.state === f);
+const pass = (f, r) => !f || (f === 'gec' ? r.late_minutes > 0 : f === 'onay' ? r.flagged > 0 : f === 'gelmedi' ? r.state === 'gelmedi' && !r.flagged : f === 'izinli' ? r.state === 'izinli' : r.state === f);
 
 export default function DailyAttendance() {
   const nav = useNavigate();
@@ -88,6 +89,7 @@ export default function DailyAttendance() {
           <Stat k="İçeride" v={t.inside} tone="ok" on={filter === 'iceride'} onClick={() => setFilter('iceride')} />
           <Stat k="Çıktı" v={count('cikti')} on={filter === 'cikti'} onClick={() => setFilter('cikti')} />
           <Stat k="Gelmedi" v={offDay ? '—' : count('gelmedi')} tone={count('gelmedi') && !offDay ? 'warn' : ''} on={filter === 'gelmedi'} onClick={() => setFilter('gelmedi')} />
+          <Stat k="İzinli" v={count('izinli')} on={filter === 'izinli'} onClick={() => setFilter('izinli')} />
           <Stat k="Geç kalan" v={t.late} tone={t.late ? 'warn' : ''} on={filter === 'gec'} onClick={() => setFilter('gec')} />
           <Stat k="Onay bekleyen" v={t.flagged} tone={t.flagged ? 'danger' : ''} on={filter === 'onay'} onClick={() => setFilter('onay')} />
         </div>
@@ -190,6 +192,7 @@ function Stat({ k, v, tone = '', on, onClick }) {
 function Status({ r, offDay }) {
   if (r.flagged > 0 && !r.first_in) return <Tag tone="warn">Onay bekliyor</Tag>;
   if (r.state === 'iceride') return <Tag>İçeride</Tag>;
+  if (r.state === 'izinli') return <Tag tone="muted">İzinli · {r.leave?.name}</Tag>;
   if (r.state === 'cikti') return <>{r.missing_out ? <Tag tone="warn">Çıkış eksik</Tag> : <Tag tone="muted">Çıktı</Tag>}{r.flagged > 0 && <> <Tag tone="warn">{r.flagged} onay</Tag></>}</>;
   return offDay ? <span className="muted small">—</span> : <Tag tone="danger">Gelmedi</Tag>;
 }

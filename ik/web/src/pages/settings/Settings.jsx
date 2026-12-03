@@ -4,6 +4,7 @@ import { useSettings } from '../../data/settings';
 import { can, LIVE, useAuth } from '../../data/api';
 import { useEmployees } from '../../data/store';
 import * as S from './sections';
+import LeaveTypes from './LeaveTypes';
 
 // Ayarlar menüsü. "keys": arama kutusunda bu kelimelerle de bulunur.
 export const GROUPS = [
@@ -11,10 +12,11 @@ export const GROUPS = [
     { id: 'sirket', label: 'Şirket bilgileri', desc: 'Unvan, vergi bilgileri, adres, saat dilimi', keys: 'unvan vergi adres logo saat dilimi şirket sil', C: S.Company },
     { id: 'abonelik', label: 'Abonelik', desc: 'Paket, kullanılan koltuk, deneme süresi', keys: 'paket plan ödeme fatura koltuk deneme', C: S.Subscription },
   ] },
-  { title: 'Çalışma ve giriş-çıkış', items: [
+  { title: 'Çalışma, giriş-çıkış ve izin', items: [
     { id: 'calisma', label: 'Çalışma düzeni', desc: 'Çalışma günleri, mesai saatleri, geç kalma, mola', keys: 'mesai saat gün geç kalma tolerans mola öğle yarım gün arife', C: S.Work },
     { id: 'dogrulama', label: 'İşyeri ve doğrulama', desc: 'Konum, şirket IP, Wi-Fi, cihaz eşleme', keys: 'işyeri ofis konum gps ip wifi wi-fi bssid cihaz eşleme doğrulama şube', C: S.Verification },
     { id: 'tatiller', label: 'Tatil takvimi', desc: 'Resmi tatiller ve şirkete özel izin günleri', keys: 'tatil bayram arife köprü resmi', C: S.Holidays },
+    { id: 'izin-turleri', label: 'İzin türleri', desc: 'Yıllık, mazeret, rapor, ücretsiz izin ve diğerleri', keys: 'izin tür yıllık mazeret rapor hastalık ücretsiz evlilik doğum babalık ölüm', C: LeaveTypes },
   ] },
   { title: 'Kişiler ve erişim', items: [
     { id: 'roller', label: 'Roller ve yetkiler', desc: 'Kim neyi görür ve onaylar', keys: 'rol yetki erişim müdür ik yönetici izin onay vize', C: S.Roles },

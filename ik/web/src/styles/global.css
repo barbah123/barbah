@@ -431,7 +431,7 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .daily__nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .daily__nav .input { width: 150px; }
 .daily__nav .input[type=month] { width: 175px; }
-.daily__stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.daily__stats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .dstat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); cursor: pointer; font: inherit; text-align: left; }
 .dstat b { font-size: 22px; line-height: 1.1; color: var(--color-text); font-variant-numeric: tabular-nums; }
 .dstat span { font-size: 12px; color: var(--color-text-muted); }
@@ -483,7 +483,7 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 /* Aylık giriş-çıkış: çalışan kartı sekmesi ve Raporlar */
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
 .ts { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
-.ts__stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ts__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .ts__num { cursor: default; }
 .ts__num:hover { border-color: var(--color-border); }
 .ts__num b { font-size: 19px; }
@@ -544,3 +544,74 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
   .ts__printsign { margin-top: 12px; font-size: 11px; border-top: 1px solid #999; padding-top: 8px; break-inside: avoid; }
   .ts__printsign .mono { font-size: 10px; word-break: break-all; }
 }
+
+/* İzinler */
+.lv__headbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.lv__stats { margin-bottom: 16px; }
+.lv__bstats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lv__toast { background: var(--color-accent-tint); color: var(--color-accent-text); border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 12px; }
+.lv__table td { vertical-align: top; }
+.lv__table .num { text-align: right; }
+.lv__person { color: inherit; text-decoration: none; }
+.lv__note { max-width: 260px; font-size: 13px; }
+.lv__act { width: 1%; white-space: nowrap; }
+.lv__btns { display: flex; gap: 6px; }
+.lv__ask { display: flex; gap: 6px; align-items: center; }
+.lv__ask .input { width: 200px; height: 34px; }
+.lv__form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; border-color: var(--color-accent); }
+.lv__form .card__head { flex-wrap: wrap; gap: 4px 12px; }
+.lv__types, .lv__pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lv__chosen { display: flex; align-items: center; gap: 10px; }
+.lv__dates { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.lv__dates .input { width: 170px; }
+.lv__half { padding-bottom: 10px; }
+.lv__calc { background: var(--color-bg); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.lv__foot { display: flex; justify-content: flex-end; gap: 8px; }
+.lv__filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv__filters .input { width: auto; height: 36px; }
+.lv__bal { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr; gap: 12px 24px; align-items: center; }
+.lv__big { font-size: 34px; font-weight: 700; line-height: 1.1; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.lv__nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.lv__nums > div { background: var(--color-bg); border-radius: 10px; padding: 8px 12px; }
+.lv__nums dt { font-size: 12px; color: var(--color-text-muted); }
+.lv__nums dd { margin: 2px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.lv__basis { grid-column: 1 / -1; border-top: 1px solid var(--color-divider); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.lv__basisform { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.lv__basisform label { display: flex; flex-direction: column; gap: 4px; }
+.lv__ent { columns: 2; margin: 6px 0; }
+.lv__adjform { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.lv__adjform .input:first-child { width: 160px; }
+.lv__adjform .input:nth-child(2) { flex: 1 1 220px; }
+@media (max-width: 900px) {
+  .lv__bal { grid-template-columns: 1fr; }
+  .lv__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lv__bstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Raporlar: filtre satırı, sütun seçici, dağılım, sıralanabilir başlık */
+.rep__filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rep__filters .input { width: auto; height: 36px; }
+.rep__filters input[type=search] { flex: 1 1 160px; }
+.rep__range { display: inline-flex; align-items: center; gap: 6px; }
+.rep__range .input { width: 150px; }
+.rep__dist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rep__dist .input { width: auto; height: 32px; }
+.rep__chip { background: var(--color-bg); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.rep__chip b { margin-left: 4px; }
+.th-sort { border: 0; background: none; font: inherit; color: inherit; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.colpick { position: relative; }
+.colpick summary { list-style: none; }
+.colpick summary::-webkit-details-marker { display: none; }
+.colpick__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 10px 12px; display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 6px 14px; width: max-content; }
+.colpick__menu .linkbtn { grid-column: 1 / -1; justify-self: start; }
+.lt .input { height: 34px; }
+.lt__name { width: 200px; }
+.lt__max { width: 110px; }
+.lt tr.is-off td { color: var(--color-text-muted); }
+.lt tbody tr { cursor: default; }
+@media print {
+  .rep__table .th-sort { font-weight: 600; }
+  .lv__act { display: none; }
+}
+.rep__table td, .rep__table th { white-space: nowrap; }
+.rep__table td.lv__note { white-space: normal; min-width: 180px; }

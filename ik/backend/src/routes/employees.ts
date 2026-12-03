@@ -82,7 +82,7 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
     if (status !== 'all') { where.push('e.status = ?'); args.push(status); }
     if (dept) { where.push('e.department_id = ?'); args.push(dept); }
     const cols = isHR(c)
-      ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.workplace_id, u.role, u.id IS NOT NULL AS has_account,
+      ? `${PUBLIC_COLS}, e.phone, e.hire_date, e.birth_date, e.employment_type, e.work_mode, e.workplace_id, u.role, u.id IS NOT NULL AS has_account,
          EXISTS (SELECT 1 FROM invites i WHERE i.employee_id = e.id AND i.used_at IS NULL AND i.expires_at > unixepoch()) AS invite_pending`
       : PUBLIC_COLS;
     const { results } = await env.DB.prepare(

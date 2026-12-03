@@ -35,7 +35,7 @@ let state = {
   },
   roles: {
     'manager.review': true, 'manager.devices': true, 'manager.report': false, 'manager.employees': false,
-    'manager.visa': false, 'hr.settings': true,
+    'manager.visa': false, 'manager.leaves': true, 'hr.settings': true,
   },
   profileFields: {
     phone: 'self', personal_email: 'self', address: 'approval', emergency: 'self', iban: 'approval',
@@ -188,6 +188,9 @@ const ACTIONS = {
   'manual_punch:attendance': ['Manuel kayıt ekledi', 'attendance'],
   'timesheet.approve:timesheet': ['Aylık puantajını onayladı', 'attendance'], 'timesheet.dispute:timesheet': ['Aylık puantajına itiraz etti', 'attendance'],
   'timesheet.resolve:timesheet': ['Puantaj itirazını yanıtladı', 'attendance'],
+  'leave.request:leave': ['İzin talep etti', 'leave'], 'leave.approve:leave': ['İzni onayladı', 'leave'], 'leave.reject:leave': ['İzni reddetti', 'leave'],
+  'leave.cancel:leave': ['İzni iptal etti', 'leave'], 'leave.create:leave': ['Çalışan adına izin girdi', 'leave'], 'leave.adjust:leave': ['İzin bakiyesini düzeltti', 'leave'],
+  'leave_type.update:leave_type': ['İzin türünü güncelledi', 'settings'],
   'create:department': ['Birim ekledi', 'settings'], 'update:department': ['Birimi güncelledi', 'settings'], 'delete:department': ['Birimi sildi', 'settings'],
   'delete_account:user': ['Hesabını sildi', 'employee'],
   'create:holiday': ['Şirket tatili ekledi', 'settings'], 'delete:holiday': ['Şirket tatilini kaldırdı', 'settings'],
@@ -207,10 +210,14 @@ function auditRow(a) {
   const [action, kind] = ACTIONS[`${a.action}:${a.entity}`] ?? [a.action, 'settings'];
   const d = a.data || {};
   const who = findEmployee(a.entity === 'employee' ? a.entity_id : d.employee_id)?.name;
-  const target = who && d.month ? `${who} · ${monthName(d.month)}`
+  const target = who && a.entity === 'leave' && d.from ? `${who} · ${d.type ?? 'İzin'} ${d.from}${d.to && d.to !== d.from ? ` – ${d.to}` : ''}`
+    : who && a.entity === 'leave' && d.days ? `${who} · ${d.days > 0 ? '+' : ''}${d.days} gün`
+    : who && d.month ? `${who} · ${monthName(d.month)}`
     : who && d.title ? `${who} · ${d.title}`
     : who ? who
     : d.month && a.entity === 'timesheet' ? monthName(d.month)
+    : a.entity === 'leave' && d.from ? `${d.type ?? 'İzin'} · ${d.from}${d.to && d.to !== d.from ? ` – ${d.to}` : ''}`
+    : a.entity === 'leave' && d.days ? `${d.days > 0 ? '+' : ''}${d.days} gün · ${d.note ?? ''}`
     : d.title ? String(d.title)
     : d.first_name ? `${d.first_name} ${d.last_name ?? ''}`.trim()
     : d.name && a.entity === 'holiday' ? `${d.name} (${d.date})`

@@ -167,6 +167,16 @@ anında geçersiz olur ve cihazları iptal edilir.
 | GET/POST | `/attendance/review`, `/attendance/:id/review` | Onay bekleyenler |
 | POST | `/attendance/manual` | İK manuel kayıt |
 | GET | `/reports/attendance?month=` | Aylık özet (çalışan başına toplamlar + ay sonu onay durumu) |
+| GET | `/reports/employees` | Çalışan raporu: künye, yönetici, işyeri, sözleşme, kıdem, kalan yıllık izin (pasifler dahil) |
+| GET | `/reports/leaves?from=&to=` | İzin kullanım raporu: aralıkla kesişen izinler + aralık içindeki gün |
+| GET | `/reports/leave-balances` | Yıllık izin bakiyeleri: yasal hak, düzeltme, kullanılan, bekleyen, kalan, sonraki hak ediş |
+| GET / PUT | `/leaves/types`, `/leaves/types/:id` | İzin türleri (ilk kullanımda varsayılanlar eklenir); İK adı, aç/kapat, en fazla gün |
+| GET / POST | `/me/leaves`, `/me/leaves/preview` | Çalışan: bakiye + talepleri; yeni talep (önizleme: kaç gün düşer) |
+| POST | `/me/leaves/:id/cancel` | Bekleyen ya da başlamamış onaylı iznini geri çeker |
+| GET / POST | `/leaves` | Yönetici/İK: talepler (`status`, `from`, `to`, `employee_id`); İK çalışan adına onaylı izin girer |
+| POST | `/leaves/:id/decide`, `/leaves/:id/cancel` | Onay / ret (ret gerekçeli); İK onaylı izni iptal eder |
+| GET | `/employees/:id/leaves` | Çalışan kartı: bakiye, talepler, düzeltmeler |
+| POST | `/employees/:id/leave-adjustments` | Devir / avans / düzeltme (`days` ±, yarım gün katı) |
 | GET | `/me/timesheet?month=` | Çalışanın aylık puantajı: günler, toplamlar, iz (SHA-256), onay durumu |
 | POST | `/me/timesheet/sign` | `{month, decision: approve\|dispute, hash, note}` — ay sonu onayı / itiraz |
 | GET | `/employees/:id/timesheet?month=` | Yönetici/İK: çalışanın ayı + onay geçmişi (zaman, IP, cihaz) |
@@ -191,6 +201,12 @@ uygulama menüleri `/me` içindeki `permissions` listesine göre görünür:
 | `hr.settings` | açık | İK şirket ayarlarını, tatilleri ve işyerlerini değiştirir |
 
 `unverified_policy`: `review` (varsayılan; doğrulanamayan kayıt onaya düşer) veya `reject` (kayıt hiç alınmaz, çalışana neden söylenir).
+
+**İzin:** Çalışan mobil uygulamadan izin ister; talep, `manager.leaves` yetkisi açıksa yöneticisine, değilse İK'ya düşer.
+Yıllık izin hakkı işe giriş ve doğum tarihinden hesaplanır (4857 s. Kanun md. 53: 1–5 yıl 14, 5–15 yıl 20, 15+ yıl 26 gün;
+18 yaş altı / 50 yaş üstü en az 20 gün); hafta sonu ve resmi tatiller yıllık izinden düşmez, arife yarım gün sayılır.
+Onaylı izin günleri puantajda "gelmedi" sayılmaz, günlük ekranda "İzinli" görünür ve o gün sabah hatırlatması gitmez.
+Çalışan kendi bakiyesini aşan yıllık izin isteyemez; İK avans olarak girebilir (bakiye eksiye düşer).
 
 **Aylık puantaj onayı:** Ayın son günü 17:00'den sonra herkese "puantajını incele" bildirimi, ayın 3'ü
 10:00'dan sonra onaylamayanlara hatırlatma gider. Çalışan "Onaylıyorum" dediğinde ekranda gördüğü kayıtların

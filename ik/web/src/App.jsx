@@ -3,12 +3,16 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import EmployeeProfile from './pages/EmployeeProfile';
-import LeaveRequest from './pages/LeaveRequest';
+import Leaves from './pages/Leaves';
 import Employees from './pages/Employees';
 import AddEmployee from './pages/AddEmployee';
 import Settings from './pages/settings/Settings';
 import Login from './pages/Login';
-import Reports from './pages/Reports';
+import ReportsLayout from './pages/reports/ReportsLayout';
+import AttendanceReport from './pages/reports/AttendanceReport';
+import EmployeeReport from './pages/reports/EmployeeReport';
+import LeaveUsageReport from './pages/reports/LeaveUsageReport';
+import LeaveBalanceReport from './pages/reports/LeaveBalanceReport';
 import { LIVE, loadMe, logout, useAuth } from './data/api';
 import { loadEmployees } from './data/store';
 import { loadAudit, loadSettings } from './data/settings';
@@ -54,8 +58,13 @@ export default function App() {
         <Route path="calisanlar" element={<Employees />} />
         <Route path="calisanlar/yeni" element={<AddEmployee />} />
         <Route path="calisanlar/:id" element={<EmployeeProfile />} />
-        <Route path="izinler" element={<LeaveRequest />} />
-        <Route path="raporlar" element={<Reports />} />
+        <Route path="izinler" element={<Leaves />} />
+        <Route path="raporlar" element={<ReportsLayout />}>
+          <Route path="giris-cikis" element={<AttendanceReport />} />
+          <Route path="calisan" element={<EmployeeReport />} />
+          <Route path="izin-kullanim" element={<LeaveUsageReport />} />
+          <Route path="izin-bakiye" element={<LeaveBalanceReport />} />
+        </Route>
         <Route path="ayarlar" element={<Settings />} />
         <Route path="ayarlar/:section" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

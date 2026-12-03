@@ -2,13 +2,10 @@
 // Her iki durumda da aynı biçim döner: { date, kind, holiday_name, work_start, work_end, totals, rows[] }.
 import { LIVE, request } from './api';
 import { employees as mockEmployees } from './mock';
+import { isoDate, shiftDate } from './dates';
+import { previewLeaveOn } from './leaves';
 
-export const isoDate = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const shiftDate = (iso, n) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return isoDate(new Date(y, m - 1, d + n));
-};
+export { isoDate, shiftDate };
 
 export async function fetchDaily(date) {
   if (LIVE) return request(`/attendance/daily?date=${date}`);
@@ -44,7 +41,8 @@ export function previewRow(e, date) {
   const base = { id: e.id, first_name, last_name: rest.join(' '), title: e.title, department_name: e.department };
   const r = seed(e.name + date);
   const events = [];
-  if (!weekend && !future && r() > 0.12) {
+  const leave = previewLeaveOn(e.id, date);
+  if (!weekend && !future && !leave && r() > 0.12) {
     const arrive = 8 * 60 + 25 + Math.floor(r() * 75);           // 08:25–09:40
     const leave = 17 * 60 + 40 + Math.floor(r() * 80);           // 17:40–19:00
     const flagged = r() < 0.12;
@@ -71,7 +69,8 @@ export function previewRow(e, date) {
     ...base, date, kind: weekend ? 'weekend' : 'workday', holiday_name: null,
     first_in, last_out, worked_seconds: worked, open: isOpen, missing_out: open !== null && date < today,
     late_minutes: late, flagged: events.length - valid.length, future,
-    state: isOpen ? 'iceride' : first_in ? 'cikti' : 'gelmedi', events,
+    leave: leave && (!weekend || leave.counting === 'calendar') ? leave : null,
+    state: isOpen ? 'iceride' : first_in ? 'cikti' : leave ? 'izinli' : 'gelmedi', events,
   };
 }
 
@@ -86,7 +85,8 @@ function previewDaily(date) {
       employees: rows.length,
       present: rows.filter((r) => r.first_in).length,
       inside: rows.filter((r) => r.open).length,
-      absent: workday && !future ? rows.filter((r) => !r.first_in && !r.flagged).length : 0,
+      absent: workday && !future ? rows.filter((r) => !r.first_in && !r.flagged && !r.leave).length : 0,
+      leave: rows.filter((r) => r.leave && !r.first_in).length,
       late: rows.filter((r) => r.late_minutes > 0).length,
       flagged: rows.reduce((a, r) => a + r.flagged, 0),
     },

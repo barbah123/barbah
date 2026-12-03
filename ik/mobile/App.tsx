@@ -20,10 +20,12 @@ import WorkplaceScreen from './src/screens/WorkplaceScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import CompanySettingsScreen from './src/screens/CompanySettingsScreen';
 import { MyDocumentsScreen } from './src/screens/DocumentsScreens';
+import LeavesScreen from './src/screens/LeavesScreen';
+import LeaveApprovalsScreen from './src/screens/LeaveApprovalsScreen';
 
 const Stack = createNativeStackNavigator();
 const nav = createNavigationContainerRef<any>();
-const MANAGER_SCREENS = ['Review', 'Team', 'EmployeeDetail'];
+const MANAGER_SCREENS = ['Review', 'Team', 'EmployeeDetail', 'LeaveApprovals'];
 
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -68,6 +70,10 @@ export default function App() {
         // Vize bitiş uyarısı İK'yı doğrudan çalışanın "Vize belgeleri" sekmesine götürür
         if (screen === 'EmployeeDetail') {
           if (typeof data.employeeId === 'string') nav.navigate('EmployeeDetail', { id: data.employeeId, tab: data.tab === 'visa' ? 'visa' : 'info' }); // puantaj itirazı: Bilgiler sekmesi
+          return;
+        }
+        if (screen === 'LeaveApprovals') {
+          nav.navigate('LeaveApprovals', typeof data.leaveId === 'string' ? { leaveId: data.leaveId } : undefined);
           return;
         }
         if (screen === 'Timesheet') {
@@ -153,6 +159,12 @@ export default function App() {
               <Stack.Screen name="Timesheet">
                 {({ navigation, route }) => (
                   <TimesheetScreen onBack={() => navigation.goBack()} initialMonth={(route.params as { month?: string } | undefined)?.month} />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Leaves">{({ navigation }) => <LeavesScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
+              <Stack.Screen name="LeaveApprovals">
+                {({ navigation, route }) => (
+                  <LeaveApprovalsScreen onBack={() => navigation.goBack()} focusId={(route.params as { leaveId?: string } | undefined)?.leaveId} />
                 )}
               </Stack.Screen>
               <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>

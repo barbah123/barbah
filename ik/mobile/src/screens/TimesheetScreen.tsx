@@ -72,7 +72,7 @@ export default function TimesheetScreen({ onBack, initialMonth }: { onBack: () =
   const [label, tone] = SIGNOFF_LABEL[sheet.status];
   const canSign = sheet.due && sheet.status !== 'approved' && sheet.status !== 'disputed';
   const isIssue = (d: MonthSheet['days'][number]) => d.missing_out || d.flagged > 0 || d.late_minutes > 0 ||
-    (!d.first_in && !d.future && (d.kind === 'workday' || d.kind === 'half_day'));
+    (!d.first_in && !d.future && !d.leave && (d.kind === 'workday' || d.kind === 'half_day'));
   const days = sheet.days.filter((d) => !d.future).filter((d) => !onlyIssues || isIssue(d)).reverse();
   const isCurrent = sheet.month >= sheet.today.slice(0, 7);
 
@@ -99,6 +99,7 @@ export default function TimesheetScreen({ onBack, initialMonth }: { onBack: () =
             <Mini k="Gelinmeyen" v={t.days_absent} warn={t.days_absent > 0} />
             <Mini k="Geç kalma" v={t.late_days ? `${t.late_days} gün · ${t.late_minutes} dk` : '0'} warn={t.late_days > 0} />
             <Mini k="Çıkış eksik" v={t.missing_out} warn={t.missing_out > 0} />
+            {!!t.days_leave && <Mini k="İzinli" v={`${t.days_leave} gün`} />}
             {t.flagged > 0 && <Mini k="Onay bekleyen" v={t.flagged} warn />}
           </View>
         </Card>
@@ -121,9 +122,11 @@ export default function TimesheetScreen({ onBack, initialMonth }: { onBack: () =
                 <Text style={[s.text, { fontWeight: '700' }]}>{dayLabel(d.date)}</Text>
                 <Text style={s.sub}>
                   {d.first_in ? `${hhmm(d.first_in)} – ${d.last_out ? hhmm(d.last_out) : '?'}`
+                    : d.leave ? `${d.leave.name}${d.leave.half ? ' (yarım gün)' : ''}`
                     : off ? (d.holiday_name ?? 'Hafta sonu') : d.flagged ? 'Kayıt onay bekliyor' : 'Giriş yok'}
                 </Text>
                 <View style={[s.row, { gap: 6, flexWrap: 'wrap', marginTop: 4 }]}>
+                  {d.leave && <Badge text="İzinli" color={colors.in} />}
                   {d.late_minutes > 0 && <Badge text={`${d.late_minutes} dk geç`} color={colors.warn} />}
                   {d.missing_out && <Badge text="Çıkış eksik" color={colors.danger} />}
                   {d.flagged > 0 && <Badge text="Onay bekliyor" color={colors.warn} />}

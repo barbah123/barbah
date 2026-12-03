@@ -9,7 +9,7 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const empty = () => ({ firstName: '', lastName: '', email: '', phone: '', title: '', department: '', manager: '', office: 'İstanbul Ofis', start: today(), role: 'employee' });
+const empty = () => ({ firstName: '', lastName: '', email: '', phone: '', title: '', department: '', manager: '', office: 'İstanbul Ofis', start: today(), birth: '', role: 'employee' });
 
 export default function AddEmployee() {
   const all = useEmployees();
@@ -86,6 +86,7 @@ export default function AddEmployee() {
             </select>
           </Field>}
           <Field id="st" label="İşe giriş tarihi"><input id="st" type="date" className="input" value={f.start} onChange={set('start')} /></Field>
+          <Field id="bd" label="Doğum tarihi"><input id="bd" type="date" className="input" value={f.birth} onChange={set('birth')} /></Field>
         </div>
         <div>
           <span className="label">Uygulamadaki yetkisi</span>

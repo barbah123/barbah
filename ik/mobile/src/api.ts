@@ -29,13 +29,13 @@ export interface Me {
   permissions?: Action[];
 }
 
-export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings';
+export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings' | 'leaves';
 
 /** Eski sunucu sürümü permissions göndermezse role göre varsayılan. */
 export function can(me: Pick<Me, 'role' | 'permissions'>, a: Action): boolean {
   if (me.permissions) return me.permissions.includes(a);
   if (me.role === 'admin' || me.role === 'hr') return true;
-  return me.role === 'manager' && (a === 'review' || a === 'devices');
+  return me.role === 'manager' && (a === 'review' || a === 'devices' || a === 'leaves');
 }
 
 export interface TenantSettings {
@@ -128,7 +128,30 @@ export interface Signoff {
 export interface MonthTotals {
   workdays: number; days_present: number; days_absent: number; worked_seconds: number;
   late_days: number; late_minutes: number; missing_out: number; flagged: number;
+  days_leave?: number;
 }
+/** Onaylı izin günü (puantajda "gelmedi" yerine gösterilir) */
+export interface DayLeave { code: string; name: string; paid: boolean; half: boolean }
+
+export interface LeaveType {
+  id: string; code: string; name: string; paid: number; counting: 'workdays' | 'calendar';
+  uses_balance: number; max_days: number | null; active: number; sort: number;
+}
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export interface LeaveRequest {
+  id: string; employee_id: string; type_id: string; type_code: string; type_name: string;
+  start_date: string; end_date: string; half_day: number; days: number; note: string | null;
+  status: LeaveStatus; decision_note: string | null; decided_by_name: string | null; created_at: number;
+  first_name?: string; last_name?: string; title?: string | null; department_name?: string | null; can_decide?: boolean;
+}
+export interface LeaveBalance {
+  hire_date: string | null; birth_date: string | null; service_years: number;
+  earned: number; adjustments: number; used: number; pending: number; remaining: number; available: number;
+  next: { year: number; date: string; days: number } | null;
+}
+export interface MyLeaves { today: string; balance: LeaveBalance; types: LeaveType[]; requests: LeaveRequest[] }
+export interface NewLeave { type_id: string; start_date: string; end_date: string; half_day?: boolean; note?: string }
+
 /** Aylık puantaj: çalışan ay sonunda inceleyip onaylar ya da itiraz eder */
 export interface MonthSheet {
   month: string;
@@ -142,7 +165,7 @@ export interface MonthSheet {
   signoff: Signoff | null;
   history?: Signoff[];
   totals: MonthTotals;
-  days: (Omit<Day, 'open' | 'events'> & { future: boolean; events: Pick<AttendanceEvent, 'id' | 'type' | 'ts' | 'status' | 'source' | 'reason_labels'>[] })[];
+  days: (Omit<Day, 'open' | 'events'> & { future: boolean; leave?: DayLeave | null; events: Pick<AttendanceEvent, 'id' | 'type' | 'ts' | 'status' | 'source' | 'reason_labels'>[] })[];
 }
 
 export interface Today extends Day {
@@ -341,6 +364,16 @@ const realApi = {
     mine: (month?: string) => request<MonthSheet>(`/me/timesheet${q({ month })}`),
     sign: (b: { month: string; decision: 'approve' | 'dispute'; hash: string; note?: string }) =>
       request<MonthSheet>('/me/timesheet/sign', { method: 'POST', body: b }),
+  },
+  leaves: {
+    types: () => request<LeaveType[]>('/leaves/types'),
+    mine: () => request<MyLeaves>('/me/leaves'),
+    preview: (b: NewLeave) => request<{ days: number; available: number | null }>('/me/leaves/preview', { method: 'POST', body: b }),
+    create: (b: NewLeave) => request<LeaveRequest>('/me/leaves', { method: 'POST', body: b }),
+    cancel: (id: string) => request<LeaveRequest>(`/me/leaves/${id}/cancel`, { method: 'POST' }),
+    list: (status?: LeaveStatus) => request<LeaveRequest[]>(`/leaves${q({ status })}`),
+    decide: (id: string, decision: 'approve' | 'reject', note?: string) =>
+      request<LeaveRequest>(`/leaves/${id}/decide`, { method: 'POST', body: { decision, note } }),
   },
   network: () => request<{ ip: string | null }>('/me/network'),
   devices: {

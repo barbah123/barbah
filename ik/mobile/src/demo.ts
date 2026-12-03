@@ -2,7 +2,7 @@
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
 import { matchesQuery } from './text';
 import type {
-  AttendanceEvent, Daily, MonthSheet, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
   PunchInput, Role, TenantSettings, Today, Workplace,
 } from './api';
 import { defaultDemoKvkk } from './demoText';
@@ -45,6 +45,7 @@ const emps: Emp[] = [
   mk('e-zeynep', 'Zeynep', 'Tekin', 'Satış Uzmanı', 'dep-sat', null, 8 * 60 + 58, 18 * 60 + 2),
   mk('e-selin', 'Selin', 'Arslan', 'İK Uzmanı', 'dep-ik', 'hr', 8 * 60 + 55, 18 * 60),
 ];
+emps[0].hire_date = '2019-02-01';
 for (const d of DEPTS) d.employee_count = emps.filter((e) => e.department_id === d.id).length;
 
 const tenant: TenantSettings = {
@@ -130,6 +131,108 @@ function buildDay(eid: string, date: string, withEvents: boolean): Day {
   };
 }
 
+// ── İzinler (önizleme: bellekte) ──────────────────────────────────────────
+const LEAVE_TYPES: LeaveType[] = ([
+  ['annual', 'Yıllık izin', 1, 'workdays', 1, null], ['excuse', 'Mazeret izni', 1, 'workdays', 0, null],
+  ['sick', 'Hastalık (rapor)', 0, 'calendar', 0, null], ['unpaid', 'Ücretsiz izin', 0, 'calendar', 0, null],
+  ['marriage', 'Evlilik izni', 1, 'workdays', 0, 3], ['bereavement', 'Ölüm izni', 1, 'workdays', 0, 3],
+  ['paternity', 'Babalık izni', 1, 'workdays', 0, 5], ['maternity', 'Doğum izni', 0, 'calendar', 0, 112],
+] as const).map(([code, name, paid, counting, uses_balance, max_days], i) => ({
+  id: 'lt-' + code, code, name, paid, counting, uses_balance, max_days, active: 1, sort: i,
+}));
+const TEAM: Record<string, string[]> = { 'e-ayse': ['e-can', 'e-elif'] };
+const addD = (date: string, n: number) => { const d = new Date(`${date}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+/** Hafta içi bir güne denk getir (ileri doğru) */
+const weekday = (date: string) => { let d = date; while ([0, 6].includes(new Date(`${d}T12:00:00`).getDay())) d = addD(d, 1); return d; };
+function countLeaveDays(from: string, to: string, counting: string, half: boolean) {
+  let n = 0;
+  for (let d = from; d <= to; d = addD(d, 1)) n += counting === 'calendar' || ![0, 6].includes(new Date(`${d}T12:00:00`).getDay()) ? 1 : 0;
+  return half && from === to ? Math.min(n, 0.5) : n;
+}
+const leaves: (LeaveRequest & { counting: string; uses_balance: number })[] = [];
+function addLeave(eid: string, code: string, from: string, to: string, status: LeaveStatus, extra: Partial<LeaveRequest> = {}) {
+  const t = LEAVE_TYPES.find((x) => x.code === code)!;
+  const e = emps.find((x) => x.id === eid)!;
+  const r = {
+    id: id(), employee_id: eid, type_id: t.id, type_code: t.code, type_name: t.name, start_date: from, end_date: to,
+    half_day: extra.half_day ?? 0, days: countLeaveDays(from, to, t.counting, !!extra.half_day), note: null, status,
+    decision_note: null, decided_by_name: status === 'approved' || status === 'rejected' ? 'Barbah Yönetici' : null,
+    created_at: nowS() - 5 * 86400, first_name: e.first_name, last_name: e.last_name, title: e.title,
+    department_name: e.department_name, counting: t.counting, uses_balance: t.uses_balance, ...extra,
+  };
+  leaves.push(r);
+  return r;
+}
+{
+  const p1 = weekday(addD(today, -40));
+  addLeave('e-barbah', 'annual', p1, addD(p1, 2), 'approved', { note: 'Aile ziyareti' });
+  const f1 = weekday(addD(today, 30));
+  addLeave('e-barbah', 'annual', f1, addD(f1, 1), 'approved');
+  addLeave('e-barbah', 'excuse', weekday(addD(today, -12)), weekday(addD(today, -12)), 'rejected', { decision_note: 'O gün müşteri toplantısı var', decided_by_name: 'Selin Arslan' });
+  const c1 = weekday(addD(today, -25));
+  addLeave('e-can', 'annual', c1, c1, 'approved');
+  const c2 = weekday(addD(today, 14));
+  addLeave('e-can', 'annual', c2, addD(c2, 2), 'pending', { note: 'Memlekete gideceğim' });
+  const el = weekday(addD(today, 7));
+  addLeave('e-elif', 'excuse', el, el, 'pending', { half_day: 1, days: 0.5, note: 'Öğleden sonra doktor randevusu' });
+  addLeave('e-mert', 'sick', weekday(addD(today, -9)), addD(weekday(addD(today, -9)), 1), 'approved', { note: 'Doktor raporu' });
+}
+const ageAt = (birth: string | null | undefined, date: string) => {
+  if (!birth) return null;
+  let y = Number(date.slice(0, 4)) - Number(birth.slice(0, 4));
+  if (date.slice(5) < birth.slice(5)) y--;
+  return y;
+};
+const annualFor = (n: number, age: number | null) => {
+  let d = n <= 5 ? 14 : n < 15 ? 20 : 26;
+  if (age !== null && (age <= 18 || age >= 50)) d = Math.max(d, 20);
+  return d;
+};
+function balanceFor(eid: string): LeaveBalance {
+  const e = emps.find((x) => x.id === eid)!;
+  const hire = e.hire_date ?? null, birth = (e as any).birth_date ?? null;
+  let earned = 0, n = 1, service = 0, next: LeaveBalance['next'] = null;
+  if (hire) {
+    for (; ; n++) {
+      const date = `${Number(hire.slice(0, 4)) + n}${hire.slice(4)}`;
+      if (date > today) { next = { year: n, date, days: annualFor(n, ageAt(birth, date)) }; break; }
+      earned += annualFor(n, ageAt(birth, date)); service = n;
+    }
+  }
+  const mine = leaves.filter((l) => l.employee_id === eid && l.uses_balance);
+  const used = mine.filter((l) => l.status === 'approved').reduce((a, l) => a + l.days, 0);
+  const pending = mine.filter((l) => l.status === 'pending').reduce((a, l) => a + l.days, 0);
+  return { hire_date: hire, birth_date: birth, service_years: service, earned, adjustments: 0, used, pending,
+    remaining: earned - used, available: earned - used - pending, next };
+}
+function leaveOn(eid: string, date: string) {
+  const dow = new Date(`${date}T12:00:00`).getDay();
+  const l = leaves.find((x) => x.employee_id === eid && x.status === 'approved' && x.start_date <= date && x.end_date >= date
+    && (x.counting === 'calendar' || (dow !== 0 && dow !== 6)));
+  return l ? { code: l.type_code, name: l.type_name, paid: !!LEAVE_TYPES.find((t) => t.id === l.type_id)?.paid, half: !!l.half_day } : null;
+}
+const publicLeave = ({ counting: _c, uses_balance: _u, ...r }: (typeof leaves)[number]) => r as LeaveRequest;
+function canDecideLeave(eid: string) {
+  const r = emps.find((x) => x.id === me())?.role;
+  if (eid === me()) return false;
+  if (r === 'admin' || r === 'hr') return true;
+  return r === 'manager' && (TEAM[me()] ?? []).includes(eid);
+}
+function validateLeave(eid: string, b: NewLeave) {
+  const t = LEAVE_TYPES.find((x) => x.id === b.type_id);
+  if (!t) throw fail(400, 'İzin türünü seçin');
+  const from = b.start_date, to = b.end_date || b.start_date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw fail(400, 'Başlangıç ve bitiş tarihi YYYY-AA-GG olmalı');
+  if (to < from) throw fail(400, 'Bitiş tarihi başlangıçtan önce olamaz');
+  const half = !!b.half_day && from === to;
+  const days = countLeaveDays(from, to, t.counting, half);
+  if (days <= 0) throw fail(400, 'Seçilen günler çalışma günü değil (hafta sonu veya resmi tatil)');
+  if (t.max_days && days > t.max_days) throw fail(400, `${t.name} en fazla ${t.max_days} gün olabilir`);
+  const clash = leaves.find((x) => x.employee_id === eid && (x.status === 'pending' || x.status === 'approved') && x.start_date <= to && x.end_date >= from);
+  if (clash) throw fail(409, 'Bu tarihlerde zaten bir izin var');
+  return { t, from, to, half, days };
+}
+
 // Aylık puantaj onayları (önizleme: bellekte)
 const signoffs: (Signoff & { eid: string; month: string })[] = [];
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -139,7 +242,7 @@ function monthSheet(eid: string, month: string): MonthSheet {
   const days = Array.from({ length: last }, (_, i) => {
     const date = `${month}-${String(i + 1).padStart(2, '0')}`;
     const { open: _o, events: evs, ...d } = buildDay(eid, date, true);
-    return { ...d, future: date > today, events: evs.map((e) => ({ id: e.id, type: e.type, ts: e.ts, status: e.status, source: e.source, reason_labels: e.reason_labels })) };
+    return { ...d, future: date > today, leave: leaveOn(eid, date), events: evs.map((e) => ({ id: e.id, type: e.type, ts: e.ts, status: e.status, source: e.source, reason_labels: e.reason_labels })) };
   });
   const past = days.filter((d) => !d.future);
   const working = past.filter((d) => d.kind === 'workday' || d.kind === 'half_day');
@@ -155,7 +258,8 @@ function monthSheet(eid: string, month: string): MonthSheet {
     signoff: latest, history: mine,
     totals: {
       workdays: working.length, days_present: past.filter((d) => d.first_in).length,
-      days_absent: working.filter((d) => !d.first_in && !d.flagged).length,
+      days_absent: working.filter((d) => !d.first_in && !d.flagged && !d.leave).length,
+      days_leave: working.filter((d) => d.leave && !d.first_in).length,
       worked_seconds: past.reduce((a, d) => a + d.worked_seconds, 0),
       late_days: past.filter((d) => d.late_minutes > 0).length, late_minutes: past.reduce((a, d) => a + d.late_minutes, 0),
       missing_out: past.filter((d) => d.missing_out).length, flagged: past.reduce((a, d) => a + d.flagged, 0),
@@ -200,8 +304,8 @@ function meFor(eid: string): Me {
     role: e.role ?? 'employee', company_name: tenant.name, department_name: e.department_name, workplace_id: workplace.id,
     workplace_name: workplace.name, login_email: e.email!, plan: tenant.plan, subscription_status: tenant.subscription_status,
     subscription_ok: true, trial_ends_at: tenant.trial_ends_at, kvkk_required: !consented.has(eid), is_platform_admin: false,
-    permissions: e.role === 'admin' || e.role === 'hr' ? ['review', 'devices', 'report', 'employees', 'visa', 'settings']
-      : e.role === 'manager' ? ['review', 'devices'] : [],
+    permissions: e.role === 'admin' || e.role === 'hr' ? ['review', 'devices', 'report', 'employees', 'visa', 'settings', 'leaves']
+      : e.role === 'manager' ? ['review', 'devices', 'leaves'] : [],
   };
 }
 const me = () => { if (!session) throw fail(401, 'Oturum gerekli'); return session; };
@@ -260,6 +364,51 @@ export function createDemoApi() {
           hash: sheet.hash, created_at: nowS(), ip: '85.105.12.34', user_agent: 'Rita demo', resolved_at: null, resolution_note: null, resolved_by_name: null,
         });
         return wait(monthSheet(me(), b.month));
+      },
+    },
+    leaves: {
+      types: async () => wait(LEAVE_TYPES),
+      mine: async () => wait({
+        today, balance: balanceFor(me()), types: LEAVE_TYPES,
+        requests: leaves.filter((l) => l.employee_id === me()).sort((a, b) => b.start_date.localeCompare(a.start_date)).map(publicLeave),
+      }),
+      preview: async (b: NewLeave) => {
+        const v = validateLeave(me(), b);
+        return wait({ days: v.days, available: v.t.uses_balance ? balanceFor(me()).available : null as number | null });
+      },
+      async create(b: NewLeave) {
+        const v = validateLeave(me(), b);
+        if (v.t.uses_balance && v.days > balanceFor(me()).available) {
+          throw fail(409, `Yıllık izin bakiyeniz yetersiz: kullanılabilir ${balanceFor(me()).available} gün, talep ${v.days} gün. İK ile görüşün.`);
+        }
+        const r = addLeave(me(), v.t.code, v.from, v.to, 'pending', { half_day: v.half ? 1 : 0, days: v.days, note: b.note?.trim() || null, created_at: nowS() });
+        return wait(publicLeave(r));
+      },
+      async cancel(lid: string) {
+        const r = leaves.find((x) => x.id === lid && x.employee_id === me());
+        if (!r) throw fail(404, 'İzin talebi bulunamadı');
+        if (!(r.status === 'pending' || (r.status === 'approved' && r.start_date > today))) throw fail(409, 'Başlamış bir izin iptal edilemez; İK ile görüşün');
+        r.status = 'cancelled';
+        return wait(publicLeave(r));
+      },
+      list: async (status?: LeaveStatus) => {
+        const r = emps.find((x) => x.id === me())?.role;
+        if (r === 'employee') throw fail(403, 'Bu işlem için yetkiniz yok');
+        const visible = (x: LeaveRequest) => r === 'admin' || r === 'hr' || x.employee_id === me() || (TEAM[me()] ?? []).includes(x.employee_id);
+        return wait(leaves.filter((x) => visible(x) && (!status || x.status === status))
+          .sort((a, b) => a.start_date.localeCompare(b.start_date))
+          .map((x) => ({ ...publicLeave(x), can_decide: x.status === 'pending' && canDecideLeave(x.employee_id) })));
+      },
+      async decide(lid: string, decision: 'approve' | 'reject', note?: string) {
+        const r = leaves.find((x) => x.id === lid);
+        if (!r) throw fail(404, 'İzin talebi bulunamadı');
+        if (!canDecideLeave(r.employee_id)) throw fail(403, 'Bu izni onaylama yetkiniz yok');
+        if (r.status !== 'pending') throw fail(409, 'Bu talep zaten sonuçlandı');
+        if (decision === 'reject' && !note?.trim()) throw fail(400, 'Reddetme nedenini yazın');
+        r.status = decision === 'approve' ? 'approved' : 'rejected';
+        r.decision_note = note?.trim() || null;
+        r.decided_by_name = name(me());
+        return wait(publicLeave(r));
       },
     },
     network: async () => wait({ ip: '85.105.12.34' as string | null }),

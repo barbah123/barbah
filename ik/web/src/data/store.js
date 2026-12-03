@@ -105,7 +105,11 @@ const blank = {
   history: [], leaves: [], documents: [], assets: [], notes: [],
   leaveBalance: { annual: { used: 0, total: 14 }, excuse: { used: 0, total: 3 } },
 };
-const WORK = { full_time: 'Tam zamanlı', part_time: 'Yarı zamanlı', intern: 'Stajyer', contractor: 'Sözleşmeli' };
+export const WORK = {
+  full_time: 'Tam zamanlı', part_time: 'Yarı zamanlı', intern: 'Stajyer', contractor: 'Sözleşmeli',
+  belirsiz_sureli: 'Belirsiz süreli', belirli_sureli: 'Belirli süreli', stajyer: 'Stajyer',
+};
+export const WORK_MODE = { ofis: 'Ofis', uzaktan: 'Uzaktan', hibrit: 'Hibrit', saha: 'Saha' };
 function tenure(iso) {
   if (!iso) return '—';
   const [y, m] = iso.split('-').map(Number);
@@ -147,6 +151,8 @@ export async function loadEmployees() {
     hasAccount: !!r.has_account,
     status: r.status === 'passive' ? 'passive' : r.has_account ? 'active' : 'invited',
     startISO: r.hire_date || '',
+    birthISO: r.birth_date || '',
+    birthDate: formatDate(r.birth_date),
     job: { startDate: formatDate(r.hire_date), tenure: tenure(r.hire_date), workType: WORK[r.employment_type] || '—', contract: '—' },
     team: rows.filter((x) => x.manager_id === r.id && x.status === 'active').map(full),
   }));
@@ -173,6 +179,7 @@ async function addEmployeeLive(f) {
     phone: f.phone?.trim() || undefined,
     title: f.title?.trim() || undefined,
     hire_date: f.start || undefined,
+    birth_date: f.birth || undefined,
     department_id: await departmentId(f.department),
     manager_id: manager?.id,
     role: f.role,
@@ -180,6 +187,21 @@ async function addEmployeeLive(f) {
   const r = await request('/employees', { method: 'POST', body });
   await loadEmployees();
   return { employee: findEmployee(r.id), code: r.invite?.code ?? '', share: r.invite?.share_text ?? '' };
+}
+
+/** Çalışan bilgisini güncelle (ör. işe giriş / doğum tarihi): izin hakkı bunlardan hesaplanır. */
+export async function updateEmployee(id, patch) {
+  if (LIVE) {
+    await request(`/employees/${id}`, { method: 'PUT', body: patch });
+    await loadEmployees();
+    return;
+  }
+  employees = employees.map((e) => (String(e.id) !== String(id) ? e : {
+    ...e,
+    ...(patch.hire_date !== undefined && { startISO: patch.hire_date, job: { ...e.job, startDate: formatDate(patch.hire_date), tenure: tenure(patch.hire_date) } }),
+    ...(patch.birth_date !== undefined && { birthISO: patch.birth_date, birthDate: formatDate(patch.birth_date) }),
+  }));
+  emit();
 }
 
 /** Önizlemede anında, canlıda sunucu yanıtıyla döner; her iki durumda da Promise. */

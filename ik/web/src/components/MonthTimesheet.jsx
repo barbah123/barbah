@@ -31,7 +31,7 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
 
   TZ = sheet?.timezone;
   const t = sheet?.totals;
-  const issue = (d) => d.flagged > 0 || d.missing_out || d.late_minutes > 0 || ((d.kind === 'workday' || d.kind === 'half_day') && !d.first_in && !d.future);
+  const issue = (d) => d.flagged > 0 || d.missing_out || d.late_minutes > 0 || ((d.kind === 'workday' || d.kind === 'half_day') && !d.first_in && !d.future && !d.leave);
   const days = (sheet?.days ?? []).filter((d) => !onlyIssues || issue(d));
 
   return (
@@ -66,6 +66,7 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
             <Num k="Toplam çalışma" v={dur(t.worked_seconds)} />
             <Num k="Gelinen gün" v={`${t.days_present}/${t.workdays}`} />
             <Num k="Gelinmeyen" v={t.days_absent} tone={t.days_absent ? 'warn' : ''} />
+            {t.days_leave > 0 && <Num k="İzinli gün" v={t.days_leave} />}
             <Num k="Geç kalma" v={t.late_days ? `${t.late_days} gün · ${t.late_minutes} dk` : 0} tone={t.late_days ? 'warn' : ''} />
             <Num k="Çıkış eksik" v={t.missing_out} tone={t.missing_out ? 'warn' : ''} />
             <Num k="Onay bekleyen" v={t.flagged} tone={t.flagged ? 'danger' : ''} />
@@ -99,7 +100,7 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
                 })}
               </tbody>
               <tfoot>
-                <tr><td colSpan={3}><b>Toplam</b></td><td className="nowrap tnum"><b>{dur(t.worked_seconds)}</b></td><td className="small muted">{t.days_present} gün geldi · {t.days_absent} gün gelmedi</td></tr>
+                <tr><td colSpan={3}><b>Toplam</b></td><td className="nowrap tnum"><b>{dur(t.worked_seconds)}</b></td><td className="small muted">{t.days_present} gün geldi · {t.days_absent} gün gelmedi{t.days_leave ? ` · ${t.days_leave} gün izinli` : ''}</td></tr>
               </tfoot>
             </table>
           </div>
@@ -121,7 +122,8 @@ function DayNote({ d, off }) {
   if (d.holiday_name) tags.push(<span key="h" className="muted small">{d.holiday_name}</span>);
   else if (off) tags.push(<span key="w" className="muted small">Hafta sonu</span>);
   if (d.kind === 'half_day') tags.push(<span key="hd" className="muted small">Yarım gün</span>);
-  if (!off && !d.first_in && !d.flagged) tags.push(<Tag key="a" tone="danger">Gelmedi</Tag>);
+  if (d.leave) tags.push(<Tag key="l" tone="ok">{d.leave.name}{d.leave.half ? ' (yarım gün)' : ''}</Tag>);
+  else if (!off && !d.first_in && !d.flagged) tags.push(<Tag key="a" tone="danger">Gelmedi</Tag>);
   if (d.missing_out) tags.push(<Tag key="m" tone="warn">Çıkış eksik</Tag>);
   if (d.flagged) tags.push(<Tag key="f" tone="warn">{d.flagged} kayıt onay bekliyor</Tag>);
   if (d.events?.some((e) => e.source === 'manual')) tags.push(<Tag key="man" tone="muted">İK manuel kayıt</Tag>);

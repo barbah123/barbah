@@ -1,11 +1,11 @@
-// Raporlar → Aylık Giriş-Çıkış: çalışan başına toplamlar ve ay sonu onay durumu; Excel ve yazdırma.
+// Raporlar → Giriş-Çıkış Raporları → Aylık giriş-çıkış: çalışan başına toplamlar ve ay sonu onay durumu; Excel ve yazdırma.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Face, Tag } from '../components/ui';
-import { LIVE, useAuth } from '../data/api';
-import { reportLink } from '../data/attendance';
-import { STATUS, defaultMonth, fetchMonthReport, monthName, shiftMonth, thisMonth } from '../data/timesheet';
-import { matches } from '../data/store';
+import { Face, Tag } from '../../components/ui';
+import { LIVE, useAuth } from '../../data/api';
+import { reportLink } from '../../data/attendance';
+import { STATUS, defaultMonth, fetchMonthReport, monthName, shiftMonth, thisMonth } from '../../data/timesheet';
+import { matches } from '../../data/store';
 
 const dur = (s) => (s > 0 ? `${Math.floor(s / 3600)} sa ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} dk` : '—');
 const day = (ts) => new Date(ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -18,7 +18,7 @@ const FILTERS = [
   ['itiraz', 'İtiraz eden', (s) => s === 'disputed'],
 ];
 
-export default function Reports() {
+export default function AttendanceReport() {
   const nav = useNavigate();
   const { me } = useAuth();
   const [month, setMonth] = useState(defaultMonth);
@@ -50,13 +50,6 @@ export default function Reports() {
 
   return (
     <>
-      <div className="page-head no-print">
-        <div>
-          <h1 className="page-title">Raporlar</h1>
-          <div className="subtitle">Aylık giriş-çıkış özeti ve çalışanların ay sonu onayları</div>
-        </div>
-      </div>
-
       <section className="card ts" aria-labelledby="rep-t">
         <div className="print-only ts__printhead">
           <b>{me?.company_name ?? 'Rita'}</b>
@@ -102,13 +95,13 @@ export default function Reports() {
           <table className="table rep__table">
             <thead>
               <tr>
-                <th>Çalışan</th><th className="num">Gelinen gün</th><th className="num">Gelinmeyen</th><th className="num">Çalışma</th>
+                <th>Çalışan</th><th className="num">Gelinen gün</th><th className="num">Gelinmeyen</th><th className="num">İzinli</th><th className="num">Çalışma</th>
                 <th className="num">Geç kalma</th><th className="num">Çıkış eksik</th><th>Çalışan onayı</th>
               </tr>
             </thead>
             <tbody>
-              {!data && !err && <tr><td colSpan={7} className="muted">Yükleniyor…</td></tr>}
-              {data && !rows.length && <tr><td colSpan={7} className="muted">Bu filtreye uyan çalışan yok.</td></tr>}
+              {!data && !err && <tr><td colSpan={8} className="muted">Yükleniyor…</td></tr>}
+              {data && !rows.length && <tr><td colSpan={8} className="muted">Bu filtreye uyan çalışan yok.</td></tr>}
               {rows.map((r) => {
                 const name = `${r.first_name} ${r.last_name}`;
                 const [label, tone] = STATUS[r.signoff?.status] ?? ['—', 'muted'];
@@ -123,6 +116,7 @@ export default function Reports() {
                     </td>
                     <td data-l="Gelinen gün" className="num tnum">{r.days_present}/{r.workdays}</td>
                     <td data-l="Gelinmeyen" className={`num tnum ${r.days_absent ? 'late' : ''}`}>{r.days_absent}</td>
+                    <td data-l="İzinli" className="num tnum">{r.days_leave || '—'}</td>
                     <td data-l="Çalışma" className="num tnum nowrap">{dur(r.worked_seconds)}</td>
                     <td data-l="Geç kalma" className="num tnum nowrap">{r.late_days ? `${r.late_days} gün · ${r.late_minutes} dk` : '—'}</td>
                     <td data-l="Çıkış eksik" className="num tnum">{r.missing_out || '—'}</td>
@@ -141,6 +135,7 @@ export default function Reports() {
                   <td><b>Toplam · {rows.length} çalışan</b></td>
                   <td className="num tnum">{sum('days_present')}</td>
                   <td className="num tnum">{sum('days_absent')}</td>
+                  <td className="num tnum">{sum('days_leave')}</td>
                   <td className="num tnum nowrap"><b>{dur(sum('worked_seconds'))}</b></td>
                   <td className="num tnum">{sum('late_days')} gün</td>
                   <td className="num tnum">{sum('missing_out')}</td>

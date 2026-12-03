@@ -5,7 +5,7 @@ import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../s
 import { colors, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
 
-export type Nav = 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
+export type Nav = 'Leaves' | 'LeaveApprovals' | 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
 
 export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: Nav) => void; onNeedConsent: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -19,6 +19,12 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
   const [, tick] = useState(0);
   // Onay bekleyen aylık puantaj (geçen ay ya da ayın son günüyse bu ay)
   const [sheetDue, setSheetDue] = useState<MonthSheet | null>(null);
+  // Onayımı bekleyen izin talepleri (müdür / İK)
+  const [leavePending, setLeavePending] = useState(0);
+  useEffect(() => {
+    if (me.role === 'employee' || !can(me, 'leaves')) return;
+    api.leaves.list('pending').then((l) => setLeavePending(l.filter((x) => x.can_decide).length), () => {});
+  }, [me]);
   useEffect(() => {
     (async () => {
       const cur = await api.timesheet.mine();
@@ -181,9 +187,11 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
 
         <Menu label="Geçmişim" onPress={() => go('History')} />
         <Menu label="Aylık puantajım" onPress={() => go('Timesheet')} />
+        <Menu label="İzinlerim" onPress={() => go('Leaves')} />
         <Menu label="Vize belgelerim" onPress={() => go('Documents')} />
         {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
         {canApprove && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
+        {canManage && can(me, 'leaves') && <Menu label="İzin onayları" count={leavePending} onPress={() => go('LeaveApprovals')} />}
         {canEmployees && <Menu label={isHR ? 'Çalışanlar' : 'Ekibim'} onPress={() => go('Employees')} />}
         {can(me, 'settings') && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
         {can(me, 'settings') && <Menu label="Şirket ayarları ve hatırlatmalar" onPress={() => go('Company')} />}
@@ -231,13 +239,16 @@ function SubscriptionBanner({ me }: { me: Me }) {
   return null;
 }
 
-function Menu({ label, onPress }: { label: string; onPress: () => void }) {
+function Menu({ label, onPress, count }: { label: string; onPress: () => void; count?: number }) {
   return (
     <Pressable onPress={onPress}>
       {({ pressed }) => (
         <Card style={{ flexDirection: 'row', justifyContent: 'space-between', opacity: pressed ? 0.6 : 1 }}>
           <Text style={[s.text, { fontWeight: '600' }]}>{label}</Text>
-          <Text style={{ color: colors.sub, fontSize: 18 }}>›</Text>
+          <View style={[s.row, { gap: 8 }]}>
+            {!!count && <Badge text={String(count)} color={colors.warn} />}
+            <Text style={{ color: colors.sub, fontSize: 18 }}>›</Text>
+          </View>
         </Card>
       )}
     </Pressable>

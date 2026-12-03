@@ -72,12 +72,13 @@ function totalsOf(days, today) {
   return {
     workdays: working.length,
     days_present: ds.filter((d) => d.first_in).length,
-    days_absent: working.filter((d) => !d.first_in && !d.flagged).length,
+    days_absent: working.filter((d) => !d.first_in && !d.flagged && !d.leave).length,
     worked_seconds: ds.reduce((a, d) => a + d.worked_seconds, 0),
     late_days: ds.filter((d) => d.late_minutes > 0).length,
     late_minutes: ds.reduce((a, d) => a + d.late_minutes, 0),
     missing_out: ds.filter((d) => d.missing_out).length,
     flagged: ds.reduce((a, d) => a + d.flagged, 0),
+    days_leave: working.filter((d) => d.leave && !d.first_in).length,
   };
 }
 

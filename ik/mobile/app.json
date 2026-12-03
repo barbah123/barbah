@@ -54,10 +54,7 @@
       "policy": "appVersion"
     },
     "extra": {
-      "eas": {
-        "projectId": "00000000-0000-0000-0000-000000000000"
-      },
-      "apiUrl": "https://ik-api.barbah.workers.dev"
+      "apiUrl": "https://api.ritaik.com"
     },
     "owner": "barbah",
     "web": {

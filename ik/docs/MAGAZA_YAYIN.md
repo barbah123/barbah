@@ -81,9 +81,9 @@ kullanım → mağaza incelemesi → yayın.
 
 | Alan | URL |
 |---|---|
-| Gizlilik politikası | `https://ik-api.barbah.workers.dev/legal/privacy` |
-| Kullanım koşulları | `https://ik-api.barbah.workers.dev/legal/terms` |
-| Destek | `https://ik-api.barbah.workers.dev/legal/support` |
+| Gizlilik politikası | `https://api.ritaik.com/legal/privacy` |
+| Kullanım koşulları | `https://api.ritaik.com/legal/terms` |
+| Destek | `https://api.ritaik.com/legal/support` |
 
 Yayından önce `backend/wrangler.toml` → `[vars]` içine `LEGAL_ENTITY` (şirket unvanı) ve
 `SUPPORT_EMAIL` girilmeli. Boş bırakılırsa sayfalarda yer tutucu metin görünür ve mağaza incelemesi

@@ -1,4 +1,4 @@
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://ik-api.barbah.workers.dev';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.ritaik.com';
 export const APP_NAME = 'Rita';
 export const APP_VERSION = 'v1.0.0';
 export const LEGAL = {

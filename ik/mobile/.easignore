@@ -1,0 +1,11 @@
+# EAS derlemesine yüklenmeyecekler (.gitignore'un yerine geçer)
+node_modules/
+.expo/
+dist/
+web-build/
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+google-play-service-account.json
+.env

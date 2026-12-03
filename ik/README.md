@@ -8,6 +8,7 @@ oluşur.
 | Belge | İçerik |
 |---|---|
 | [docs/URUN.md](docs/URUN.md) | Ürün, müşteri yolculuğu, paketler, platform yönetimi, hatırlatmalar, yol haritası |
+| [docs/YAYIN.md](docs/YAYIN.md) | Yayına alma: ritaik.com (panel), api.ritaik.com (API), TestFlight, adım adım |
 | [docs/MAGAZA_YAYIN.md](docs/MAGAZA_YAYIN.md) | App Store / Google Play yayın rehberi ve kontrol listesi |
 | [docs/KVKK.md](docs/KVKK.md) | KVKK tasarımı, roller, teknik önlemler |
 
@@ -263,7 +264,7 @@ npm install
 VITE_API_URL=http://localhost:8787 npm run dev     # http://localhost:5173
 ```
 
-`VITE_API_URL` yayında `https://ik-api.barbah.workers.dev` olur. `VITE_PREVIEW=1 npm run build` sunucusuz örnek verili önizleme üretir.
+`VITE_API_URL` yayında `https://api.ritaik.com` olur. `VITE_PREVIEW=1 npm run build` sunucusuz örnek verili önizleme üretir.
 Panelde henüz yalnızca tarayıcıda saklanan ayarlar: mola, günlük ekip özeti, profil düzenleme izinleri, özel alanlar.
 İzinler, bordro, zimmet ve notlar sekmeleri örnek gösterimdir (izin modülü Faz 2).
 
@@ -282,10 +283,17 @@ Panelde henüz yalnızca tarayıcıda saklanan ayarlar: mola, günlük ekip öze
 **R2 (belge depolama):** Cloudflare panelinde R2 bir kez etkinleştirilmeli (ücretsiz kota 10 GB) ve
 `CLOUDFLARE_API_TOKEN`'a *Workers R2 Storage: Edit* izni verilmeli; `rita-docs` kovasını workflow oluşturur.
 
-Deploy: `main`'e `ik/backend/**` değişikliği gelince `.github/workflows/deploy-ik.yml`
-D1 veritabanını oluşturur, migration'ları uygular ve Worker'ı yayınlar (`ik-api.barbah.workers.dev`).
+### Yayın
+
+| Parça | Adres | Akış |
+|---|---|---|
+| API | `https://api.ritaik.com` | `deploy-ik.yml`: `main`'e `ik/backend/**` gelince D1 + migration'lar + R2 + Worker + özel alan adı |
+| Web paneli | `https://ritaik.com`, `www.ritaik.com` | `deploy-ik-web.yml`: `main`'e `ik/web/**` gelince Cloudflare Pages (`rita-panel`) + alan adı + DNS |
+| iOS | TestFlight | `ik-mobile-testflight.yml`: elle çalıştırılır (EAS Build + Submit) |
+
+Alan adı Cloudflare'de olmalı; gereken secret/variable listesi ve sıra: [docs/YAYIN.md](docs/YAYIN.md).
 
 ## Yol haritası
 
 Ayrıntılı ve satış önceliğine göre sıralı liste: [docs/URUN.md](docs/URUN.md#8-yol-haritası).
-Sıradaki en önemli iş: **izin yönetimi (Faz 2)**; ardından web panelinin yayına alınması (Cloudflare Pages).
+Sıradaki adım: ritaik.com'da yayın ve TestFlight ([docs/YAYIN.md](docs/YAYIN.md)), ardından mağaza incelemesi.

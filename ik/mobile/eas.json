@@ -7,16 +7,16 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "https://ik-api.barbah.workers.dev" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://api.ritaik.com" }
     },
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://ik-api.barbah.workers.dev" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://api.ritaik.com" }
     },
     "production": {
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_API_URL": "https://ik-api.barbah.workers.dev" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://api.ritaik.com" }
     }
   },
   "submit": {

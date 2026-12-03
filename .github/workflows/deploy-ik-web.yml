@@ -1,0 +1,86 @@
+name: Deploy Rita web paneli (Cloudflare Pages)
+
+# main'e birleşince panel ritaik.com'da yayınlanır. Alan adı Cloudflare'de etkin değilse
+# yalnızca rita-panel.pages.dev adresinde yayınlanır; alan adı sonra bu akış yeniden çalıştırılınca bağlanır.
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ik/web/**'
+      - '.github/workflows/deploy-ik-web.yml'
+  workflow_dispatch:
+
+env:
+  PROJECT: rita-panel
+  API_URL: https://api.ritaik.com
+  ZONE_NAME: ritaik.com
+  DOMAINS: ritaik.com www.ritaik.com
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ik/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Kur ve derle
+        run: |
+          npm ci
+          VITE_API_URL="$API_URL" npm run build
+          test -f dist/_redirects && test -f dist/_headers
+          grep -q "$API_URL" dist/assets/*.js || { echo "API adresi derlemeye girmedi"; exit 1; }
+
+      - name: Pages projesi (yoksa oluştur)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx -y wrangler@4 pages project create "$PROJECT" --production-branch main 2>&1 | tail -3 || true
+          echo "(Proje zaten varsa yukarıdaki hata beklenir.)"
+
+      - name: Yayınla
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx -y wrangler@4 pages deploy dist --project-name "$PROJECT" --branch main --commit-dirty=true
+
+      - name: Özel alan adları (ritaik.com, www)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          api() { curl -s -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' "$@"; }
+          ZONE=$(api "https://api.cloudflare.com/client/v4/zones?name=$ZONE_NAME&account.id=$ACCOUNT" | jq -r '.result[0] | select(.status=="active") | .id // empty')
+          if [ -z "$ZONE" ]; then
+            echo "UYARI: $ZONE_NAME Cloudflare'de etkin değil; panel şimdilik https://$PROJECT.pages.dev adresinde."
+            echo "Alan adını Cloudflare'e taşıyıp (bkz. ik/docs/YAYIN.md) bu akışı yeniden çalıştırın."
+            exit 0
+          fi
+          for D in $DOMAINS; do
+            # Pages projesine alan adını ekle (varsa hata verir, sorun değil)
+            api -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects/$PROJECT/domains" -d "{\"name\":\"$D\"}" | jq -c '{success, errors: [.errors[]?.message]}'
+            # DNS: CNAME → proje.pages.dev (kök alan adında Cloudflare CNAME düzleştirme yapar)
+            # Aynı addaki eski A/AAAA/CNAME kayıtları (ör. GoDaddy park sayfası) kaldırılır, sonra CNAME eklenir
+            for ID in $(api "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?name=$D&per_page=100" | jq -r '.result[] | select(.type=="A" or .type=="AAAA" or .type=="CNAME") | select(.content != env.PROJECT + ".pages.dev") | .id'); do
+              api -X DELETE "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records/$ID" | jq -c '{silindi: .success}'
+            done
+            if api "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records?name=$D&type=CNAME" | jq -e '.result | length > 0' >/dev/null; then
+              echo "$D zaten $PROJECT.pages.dev'e yönlü"
+            else
+              api -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/dns_records" \
+                -d "{\"type\":\"CNAME\",\"name\":\"$D\",\"content\":\"$PROJECT.pages.dev\",\"proxied\":true,\"comment\":\"Rita paneli\"}" | jq -c '{dns: .success, errors: [.errors[]?.message]}'
+            fi
+          done
+
+      - name: Sağlık kontrolü
+        run: |
+          for D in $DOMAINS $PROJECT.pages.dev; do
+            echo "https://$D -> $(curl -s -o /dev/null -w '%{http_code}' "https://$D/" || true)"
+          done
+          echo "Yeni alan adının sertifikası birkaç dakika sürebilir."

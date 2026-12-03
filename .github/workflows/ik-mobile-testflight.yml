@@ -1,0 +1,89 @@
+name: Rita iOS → TestFlight
+
+# Elle başlatılır (Actions > "Rita iOS → TestFlight" > Run workflow). EAS sunucularında iOS derlemesi yapar,
+# bitince App Store Connect'e yükler; Apple'ın işlemesinden sonra TestFlight'ta görünür (~15-30 dk).
+# Gerekenler: ik/docs/YAYIN.md "TestFlight" bölümü.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ik/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_NO_VCS: '1'          # aşağıdaki geçici ayar değişiklikleri de derlemeye girsin
+      EAS_BUILD_NO_EXPO_GO_WARNING: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ön koşullar
+        env:
+          P8: ${{ secrets.ASC_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          miss=""
+          [ -n "$EXPO_TOKEN" ] || miss="$miss EXPO_TOKEN(secret)"
+          [ -n "$P8" ] || miss="$miss ASC_API_KEY_P8(secret)"
+          [ -n "$KEY_ID" ] || miss="$miss ASC_API_KEY_ID(secret)"
+          [ -n "$ISSUER" ] || miss="$miss ASC_API_ISSUER_ID(secret)"
+          [ -n "$TEAM" ] || miss="$miss APPLE_TEAM_ID(variable)"
+          [ -n "$APP_ID" ] || miss="$miss ASC_APP_ID(variable)"
+          if [ -n "$miss" ]; then echo "Eksik GitHub ayarları:$miss  (bkz. ik/docs/YAYIN.md)"; exit 1; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://api.ritaik.com/legal/privacy || true)
+          if [ "$code" != "200" ]; then
+            echo "UYARI: https://api.ritaik.com yanıt vermiyor ($code). Uygulama bu adrese bağlanır; önce API yayında olmalı."
+            exit 1
+          fi
+
+      - name: Kur
+        run: |
+          npm ci
+          npm run typecheck
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      - name: EAS projesi ve gönderim ayarları
+        env:
+          P8: ${{ secrets.ASC_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          APP_ID: ${{ vars.ASC_APP_ID }}
+          OWNER: ${{ vars.EXPO_OWNER }}
+        run: |
+          set -e
+          KEY="$RUNNER_TEMP/asc_api_key.p8"
+          printf '%s\n' "$P8" > "$KEY"
+          # Expo hesabı/kuruluş adı app.json'dakinden farklıysa
+          if [ -n "$OWNER" ]; then jq --arg o "$OWNER" '.expo.owner = $o' app.json > app.tmp && mv app.tmp app.json; fi
+          # Projeyi Expo'da bul ya da oluştur; projectId app.json'a yazılır
+          eas init --non-interactive --force
+          jq --arg app "$APP_ID" --arg key "$KEY" --arg iss "$ISSUER" --arg kid "$KEY_ID" --arg team "$TEAM" \
+            '.submit.production.ios = {ascAppId: $app, ascApiKeyPath: $key, ascApiKeyIssuerId: $iss, ascApiKeyId: $kid, appleTeamId: $team}' \
+            eas.json > eas.tmp && mv eas.tmp eas.json
+          jq '.expo.extra, .expo.owner' app.json
+          echo "EXPO_ASC_API_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+
+      - name: Derle ve App Store Connect'e gönder
+        env:
+          # İmza sertifikası / profil yoksa EAS bunları bu anahtarla Apple'da oluşturur
+          EXPO_ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          EXPO_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_TYPE: COMPANY_OR_ORGANIZATION
+        run: |
+          eas build --platform ios --profile production --non-interactive --auto-submit --no-wait
+          echo "Derleme kuyruğa alındı. İlerleme: https://expo.dev (Builds). Bittiğinde otomatik olarak TestFlight'a yüklenir."

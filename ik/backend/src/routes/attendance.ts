@@ -210,21 +210,28 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     const date = url.searchParams.get('date') ?? localDate(Math.floor(Date.now() / 1000), tz);
     if (!isDate(date)) throw new HttpError(400, 'Geçersiz tarih');
     const emps = await scopedEmployees(env, c);
-    const { days } = await timesheet(env, c.tid, emps.map((e) => e.id), date, date, false);
+    const { cal, days } = await timesheet(env, c.tid, emps.map((e) => e.id), date, date, true);
     const rows = emps.map((emp) => {
-      const d = days.get(emp.id)![0];
-      return { ...emp, ...d, state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi' };
+      const { events, ...d } = days.get(emp.id)![0];
+      return {
+        ...emp, ...d,
+        state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi',
+        // Panelde satır açılınca gösterilen hareketler (konum/IP gibi ayrıntılar olmadan)
+        events: (events as any[]).map((e) => ({ id: e.id, type: e.type, ts: e.ts, status: e.status, source: e.source, reason_labels: e.reason_labels })),
+      };
     });
     const workday = rows[0] ? rows[0].kind === 'workday' || rows[0].kind === 'half_day' : true;
     return json({
       date,
       kind: rows[0]?.kind ?? null,
       holiday_name: rows[0]?.holiday_name ?? null,
+      work_start: cal.work_start,
+      work_end: cal.work_end,
       totals: {
         employees: rows.length,
         present: rows.filter((r) => r.first_in).length,
         inside: rows.filter((r) => r.open).length,
-        absent: workday ? rows.filter((r) => !r.first_in).length : 0,
+        absent: workday ? rows.filter((r) => !r.first_in && !r.flagged).length : 0,
         late: rows.filter((r) => r.late_minutes > 0).length,
         flagged: rows.reduce((a, r) => a + r.flagged, 0),
       },

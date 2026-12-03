@@ -5,6 +5,7 @@ import { dashboard, currentUser } from '../data/mock';
 import { useEmployees } from '../data/store';
 import { LIVE } from '../data/api';
 import LiveDashboard from './LiveDashboard';
+import DailyAttendance from '../components/DailyAttendance';
 
 export default function Dashboard() {
   return LIVE ? <LiveDashboard /> : <PreviewDashboard />;
@@ -32,6 +33,8 @@ function PreviewDashboard() {
       <section className="grid-4">
         {kpis.map((k) => <KpiCard key={k.label} {...k} />)}
       </section>
+
+      <DailyAttendance />
 
       <section className="row-wrap">
         <Card title="Onay Bekleyenler" action={<Link to="/izinler" className="small">Tümü</Link>} style={{ flex: '2 1 420px' }}>

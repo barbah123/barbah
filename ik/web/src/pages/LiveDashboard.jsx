@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, Face, KpiCard, Tag } from '../components/ui';
 import { request, useAuth } from '../data/api';
+import DailyAttendance from '../components/DailyAttendance';
 
-const hhmm = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '—');
-const STATE = { iceride: ['İçeride', 'ok'], cikti: ['Çıktı', 'muted'], gelmedi: ['Gelmedi', 'warn'] };
 
 export default function LiveDashboard() {
   const { me } = useAuth();
@@ -83,24 +82,9 @@ export default function LiveDashboard() {
           {!pending && <div className="muted small" style={{ padding: '16px 0' }}>Bekleyen onay yok.</div>}
         </Card>
 
-        <Card title="Bugün" action={<Link to="/calisanlar" className="small">Çalışanlar</Link>} style={{ flex: '1 1 320px' }}>
-          {!daily && <div className="muted small">Yükleniyor…</div>}
-          {daily?.rows.map((r) => {
-            const [label, tone] = STATE[r.state];
-            return (
-              <div className="row" key={r.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/calisanlar/${r.id}`)}>
-                <Face name={`${r.first_name} ${r.last_name}`} size={36} />
-                <div className="row__body">
-                  <div className="row__name">{r.first_name} {r.last_name}</div>
-                  <div className="row__meta">{r.first_in ? `${hhmm(r.first_in)} – ${r.open ? '…' : hhmm(r.last_out)}` : 'Kayıt yok'}{r.late_minutes > 0 ? ` · ${r.late_minutes} dk geç` : ''}</div>
-                </div>
-                <Tag tone={tone}>{label}</Tag>
-              </div>
-            );
-          })}
-          {daily && !daily.rows.length && <div className="muted small">Henüz çalışan yok.</div>}
-        </Card>
       </section>
+
+      <DailyAttendance />
     </>
   );
 }

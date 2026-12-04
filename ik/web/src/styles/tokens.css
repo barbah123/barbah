@@ -1,0 +1,61 @@
+/* Rita İK design tokens — arita logo palette */
+:root {
+  /* Brand */
+  --color-primary: #2b5a82;        /* lacivert — nav, birincil buton */
+  --color-primary-hover: #234a6b;
+  --color-accent: #37a0bc;         /* turkuaz — vurgu, progress, ikon */
+  --color-accent-text: #1e7d96;    /* beyaz üstünde okunabilir turkuaz (4.5:1) */
+  --color-accent-text-hover: #165e72;
+  --color-accent-tint: #e4f2f6;
+  --color-avatar-bg: #ddeef4;
+
+  /* Nav */
+  --color-nav-bg: var(--color-primary);
+  --color-nav-text: #c9dcea;
+  --color-nav-active-bg: #ffffff;
+  --color-nav-active-text: var(--color-primary);
+
+  /* Neutrals */
+  --color-bg: #f4f6f5;
+  --color-surface: #ffffff;
+  --color-border: #e1e7e4;
+  --color-divider: #eef2f0;
+  --color-input-border: #cfd8d3;
+  --color-text: #1c2321;
+  --color-text-muted: #5c6b65;
+  --color-text-label: #3c4a44;
+
+  /* Status */
+  --color-warn-text: #9a4d0c;
+  --color-warn-tint: #fdf1e3;
+  --color-warn-strong: #b45309;
+
+  /* Typography */
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-h1: 24px;
+  --fs-kpi: 30px;
+
+  /* Spacing & radius */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-9: 36px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --sidebar-width: 232px;
+  --control-height: 36px;
+  --control-height-lg: 40px;
+}

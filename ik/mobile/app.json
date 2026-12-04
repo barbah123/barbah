@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "Rita",
+    "slug": "rita",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.barbah.rita",
+      "entitlements": {
+        "com.apple.developer.networking.wifi-info": true
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "com.barbah.rita",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_WIFI_STATE",
+        "POST_NOTIFICATIONS"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#2b5a82"
+        }
+      ],
+      "expo-status-bar",
+      "@react-native-community/datetimepicker"
+    ],
+    "scheme": "rita",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "apiUrl": "https://api.ritaik.com"
+    },
+    "owner": "barbah",
+    "web": {
+      "name": "Rita",
+      "shortName": "Rita",
+      "themeColor": "#2b5a82",
+      "backgroundColor": "#f4f6f5"
+    }
+  }
+}

@@ -79,7 +79,7 @@ yeniden çalıştırmak yeterli.
 | Variable | `APPLE_TEAM_ID` | developer.apple.com → Membership → Team ID (10 karakter) |
 | Variable | `ASC_APP_ID` | App Store Connect → Rita → App Information → **Apple ID** (sayısal) |
 
-App Store Connect'teki uygulamanın Bundle ID'si **`com.barbah.rita`** olmalı (app.json ile aynı; ilk yüklemeden
+App Store Connect'teki uygulamanın Bundle ID'si **`com.aritaturk.rita`** olmalı (app.json ile aynı; ilk yüklemeden
 sonra değiştirilemez).
 
 ### Gönderim

@@ -7,7 +7,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.barbah.rita",
+      "bundleIdentifier": "com.aritaturk.rita",
       "entitlements": {
         "com.apple.developer.networking.wifi-info": true
       },
@@ -18,7 +18,7 @@
       "buildNumber": "1"
     },
     "android": {
-      "package": "com.barbah.rita",
+      "package": "com.aritaturk.rita",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",

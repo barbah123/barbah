@@ -1,0 +1,59 @@
+name: Rita alan adini Cloudflare'e ekle
+
+# ritaik.com'u diger projelerin Cloudflare hesabina (CLOUDFLARE_ACCOUNT_ID) ekler ve
+# GoDaddy'ye girilecek nameserver'lari yazar. Tekrar calistirmak guvenlidir: alan adi
+# zaten ekliyse yalnizca durumunu ve nameserver'lari gosterir.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/ik-cloudflare-zone.yml']
+
+permissions:
+  contents: read
+
+env:
+  ZONE_NAME: ritaik.com
+
+jobs:
+  zone:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Alan adini ekle / bul
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ] || { echo "::error::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secret yok"; exit 1; }
+          api() { curl -sS -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" "$@"; }
+
+          found=$(api "https://api.cloudflare.com/client/v4/zones?name=$ZONE_NAME&account.id=$CF_ACCOUNT")
+          if [ "$(echo "$found" | jq '.result | length')" = "0" ]; then
+            echo "Alan adi hesapta yok, ekleniyor..."
+            res=$(api -X POST https://api.cloudflare.com/client/v4/zones \
+              --data "$(jq -n --arg n "$ZONE_NAME" --arg a "$CF_ACCOUNT" '{name:$n, account:{id:$a}, type:"full", jump_start:true}')")
+            if [ "$(echo "$res" | jq -r .success)" != "true" ]; then
+              echo "$res" | jq '{success, errors}'
+              echo "::error::Alan adi eklenemedi. Token'a 'Zone: Edit' (Account > tum zone'lar) izni gerekebilir; ya da Cloudflare panelinden 'Add a domain' ile ekleyin."
+              exit 1
+            fi
+            zone=$(echo "$res" | jq '.result')
+          else
+            echo "Alan adi zaten hesapta."
+            zone=$(echo "$found" | jq '.result[0]')
+          fi
+
+          zid=$(echo "$zone" | jq -r .id)
+          echo "$zone" | jq '{name, status, plan: .plan.name, name_servers, original_name_servers, original_registrar}'
+          echo "--- DNS kayitlari (ice aktarilan) ---"
+          api "https://api.cloudflare.com/client/v4/zones/$zid/dns_records?per_page=100" | jq -r '.result[]? | "\(.type)\t\(.name)\t\(.content)\t\(if .proxied then "proxy" else "dns" end)"'
+
+          {
+            echo "## $ZONE_NAME"
+            echo "Durum: **$(echo "$zone" | jq -r .status)**"
+            echo
+            echo "GoDaddy > ritaik.com > DNS > Nameservers > *I'll use my own nameservers* kismina girin:"
+            echo
+            echo "$zone" | jq -r '.name_servers[] | "- `\(.)`"'
+          } >> "$GITHUB_STEP_SUMMARY"

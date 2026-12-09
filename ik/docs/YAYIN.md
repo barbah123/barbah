@@ -73,7 +73,7 @@ yeniden çalıştırmak yeterli.
 |---|---|---|
 | Secret | `EXPO_TOKEN` | expo.dev → Account settings → **Access tokens** → Create |
 | Variable | `EXPO_OWNER` | Expo kullanıcı/kuruluş adınız (app.json'daki `barbah` değilse) |
-| Secret | `ASC_API_KEY_P8` | App Store Connect → Users and Access → **Integrations → App Store Connect API** → Team key oluştur (rol: **App Manager**) → `.p8` dosyasının **tüm içeriği** (yalnızca bir kez indirilebilir) |
+| Secret | `ASC_API_KEY_P8` | App Store Connect → Users and Access → **Integrations → App Store Connect API** → Team key oluştur (rol: **Admin**; EAS imza sertifikası ve profil oluşturabilsin) → `.p8` dosyasının **tüm içeriği** (yalnızca bir kez indirilebilir) |
 | Secret | `ASC_API_KEY_ID` | Aynı sayfadaki Key ID |
 | Secret | `ASC_API_ISSUER_ID` | Aynı sayfanın üstündeki Issuer ID |
 | Variable | `APPLE_TEAM_ID` | developer.apple.com → Membership → Team ID (10 karakter) |

@@ -278,7 +278,7 @@ Panelde henüz yalnızca tarayıcıda saklanan ayarlar: mola, günlük ekip öze
 | `JWT_SECRET`, `CRON_SECRET` | Deploy workflow ilk seferde otomatik üretir |
 | `PLATFORM_ADMIN_EMAILS` | `npx wrangler secret put PLATFORM_ADMIN_EMAILS` (virgülle ayrılmış e-postalar) |
 | `EXPO_ACCESS_TOKEN` | İsteğe bağlı; Expo'da gelişmiş push güvenliği açılırsa |
-| `DOCS_KEY` | Deploy workflow ilk seferde üretir. Belge şifreleme anahtarı: **değiştirilirse eski belgeler açılamaz**, ayrıca güvenli bir yerde yedekleyin |
+| `DOCS_KEY` | GitHub secret `IK_DOCS_KEY`'den ilk yayında bir kez yazılır (`openssl rand -hex 32`, parola yöneticisinde yedekli). Belge ve özlük şifreleme anahtarı: **değiştirilirse eski veriler açılamaz** |
 
 **R2 (belge depolama):** Cloudflare panelinde R2 bir kez etkinleştirilmeli (ücretsiz kota 10 GB) ve
 `CLOUDFLARE_API_TOKEN`'a *Workers R2 Storage: Edit* izni verilmeli; `rita-docs` kovasını workflow oluşturur.

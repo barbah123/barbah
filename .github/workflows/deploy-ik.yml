@@ -131,6 +131,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PLATFORM_ADMINS: ${{ secrets.IK_PLATFORM_ADMIN_EMAILS }}
+          DOCS_KEY_IN: ${{ secrets.IK_DOCS_KEY }}
         run: |
           set -e -o pipefail
           # Cloudflare secret'lari deploy'lar arasi kalici oldugundan yalnizca
@@ -151,11 +152,18 @@ jobs:
           else
             echo "CRON_SECRET zaten var, atlandi"
           fi
+          # DOCS_KEY: belge ve ozluk sifreleme anahtari. Cloudflare secret'lari geri okunamadigi icin
+          # burada URETILMEZ; yedegi olsun diye GitHub secret IK_DOCS_KEY'den (64 hex) bir kez yazilir.
+          # Sonradan DEGISTIRILMEZ: degisirse sifreli belgeler ve ozluk alanlari acilamaz.
           if ! echo "$EXISTING" | jq -e '.[] | select(.name=="DOCS_KEY")' >/dev/null 2>&1; then
-            echo "DOCS_KEY ekleniyor (yeni) - belge sifreleme anahtari; DEGISTIRILIRSE eski belgeler acilamaz"
-            openssl rand -hex 32 | npx wrangler secret put DOCS_KEY
+            if ! printf '%s' "${DOCS_KEY_IN:-}" | grep -Eq '^[0-9a-f]{64}$'; then
+              echo "::error::IK_DOCS_KEY secret'i yok ya da 64 karakterlik hex degil. Uretin: openssl rand -hex 32 -> parola yoneticisine kaydedin -> GitHub secret IK_DOCS_KEY. Sonra akisi yeniden calistirin."
+              exit 1
+            fi
+            echo "DOCS_KEY ekleniyor (IK_DOCS_KEY'den)"
+            printf '%s' "$DOCS_KEY_IN" | npx wrangler secret put DOCS_KEY
           else
-            echo "DOCS_KEY zaten var, atlandi"
+            echo "DOCS_KEY zaten var, degistirilmedi"
           fi
           # Platform yöneticileri (tüm şirketleri yöneten Rita ekibi): GitHub secret IK_PLATFORM_ADMIN_EMAILS
           if [ -n "${PLATFORM_ADMINS:-}" ]; then

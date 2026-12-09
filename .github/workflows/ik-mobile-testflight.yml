@@ -27,8 +27,8 @@ jobs:
           P8: ${{ secrets.ASC_API_KEY_P8 }}
           KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
-          TEAM: ${{ vars.APPLE_TEAM_ID }}
-          APP_ID: ${{ vars.ASC_APP_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID || 'T6RDL49MDH' }}
+          APP_ID: ${{ vars.ASC_APP_ID || '6844952662' }}
         run: |
           miss=""
           [ -n "$EXPO_TOKEN" ] || miss="$miss EXPO_TOKEN(secret)"
@@ -60,8 +60,8 @@ jobs:
           P8: ${{ secrets.ASC_API_KEY_P8 }}
           KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ISSUER: ${{ secrets.ASC_API_ISSUER_ID }}
-          TEAM: ${{ vars.APPLE_TEAM_ID }}
-          APP_ID: ${{ vars.ASC_APP_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID || 'T6RDL49MDH' }}
+          APP_ID: ${{ vars.ASC_APP_ID || '6844952662' }}
           OWNER: ${{ vars.EXPO_OWNER }}
         run: |
           set -e
@@ -82,7 +82,7 @@ jobs:
           # İmza sertifikası / profil yoksa EAS bunları bu anahtarla Apple'da oluşturur
           EXPO_ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          EXPO_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'T6RDL49MDH' }}
           EXPO_APPLE_TEAM_TYPE: COMPANY_OR_ORGANIZATION
         run: |
           eas build --platform ios --profile production --non-interactive --auto-submit --no-wait

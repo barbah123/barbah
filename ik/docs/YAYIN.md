@@ -43,8 +43,14 @@ GitHub → repo → Settings → Secrets and variables → Actions:
 | Variable | `IK_SUPPORT_EMAIL` | Destek e-postası (ör. destek@ritaik.com, çalışan bir adres olmalı) |
 | Secret | `IK_PLATFORM_ADMIN_EMAILS` | İsteğe bağlı. Tüm şirketleri yönetecek Rita ekibinin e-postaları, virgülle |
 
-`JWT_SECRET`, `CRON_SECRET` ve `DOCS_KEY` ilk yayında otomatik üretilir. **`DOCS_KEY` sonradan değiştirilmemeli:**
-belgeler ve şifreli kişisel bilgiler (kimlik no, IBAN…) bu anahtarla açılır.
+`JWT_SECRET` ve `CRON_SECRET` ilk yayında otomatik üretilir. **`DOCS_KEY` üretilmez, sizden alınır:** belgeler ve şifreli
+kişisel bilgiler (kimlik no, IBAN…) bu anahtarla açılır ve Cloudflare secret'ları geri okunamaz. İlk yayından önce bir kez:
+
+```bash
+openssl rand -hex 32
+```
+
+Çıkan 64 karakteri **parola yöneticisine** kaydedin ve GitHub'a `IK_DOCS_KEY` secret'ı olarak girin. Sonradan değiştirilmez.
 
 ## 3. Yayına alma
 
@@ -76,10 +82,8 @@ yeniden çalıştırmak yeterli.
 | Secret | `ASC_API_KEY_P8` | App Store Connect → Users and Access → **Integrations → App Store Connect API** → Team key oluştur (rol: **Admin**; EAS imza sertifikası ve profil oluşturabilsin) → `.p8` dosyasının **tüm içeriği** (yalnızca bir kez indirilebilir) |
 | Secret | `ASC_API_KEY_ID` | Aynı sayfadaki Key ID |
 | Secret | `ASC_API_ISSUER_ID` | Aynı sayfanın üstündeki Issuer ID |
-| Variable | `APPLE_TEAM_ID` | developer.apple.com → Membership → Team ID (10 karakter) |
-| Variable | `ASC_APP_ID` | App Store Connect → Rita → App Information → **Apple ID** (sayısal) |
 
-App Store Connect'teki uygulamanın Bundle ID'si **`com.aritaturk.rita`** olmalı (app.json ile aynı; ilk yüklemeden
+Team ID (`T6RDL49MDH`, ARITATURK BİLİŞİM VE DANIŞMANLIK) ve uygulamanın Apple ID'si (`6844952662`, "Rita İK") projeye yazılı; değişirse `APPLE_TEAM_ID` / `ASC_APP_ID` değişkenleriyle ezilebilir. Uygulamanın Bundle ID'si **`com.aritaturk.rita`** olmalı (app.json ile aynı; ilk yüklemeden
 sonra değiştirilemez).
 
 ### Gönderim

@@ -99,6 +99,8 @@ jobs:
           set timeout 1200
           spawn env -u CI eas build --platform ios --profile production --auto-submit --no-wait
           expect {
+            -re {Push Notifications for your project} { sleep 1; send "\033\[B\r"; exp_continue }
+            -re {Log in to your Apple} { puts "Apple kullanici girisi isteniyor; durduruluyor"; exit 1 }
             -re {\(Y/n\)} { send "y\r"; exp_continue }
             -re {\(y/N\)} { send "\r"; exp_continue }
             -re {(›|❯)} { sleep 1; send "\r"; exp_continue }

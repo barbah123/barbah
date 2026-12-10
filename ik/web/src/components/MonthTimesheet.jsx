@@ -2,6 +2,8 @@
 // (zaman, IP, cihaz, parmak izi), itiraz yanıtlama ve yazdırılabilir aylık rapor.
 import { useCallback, useEffect, useState } from 'react';
 import { Tag } from './ui';
+import DayEditor from './DayEditor';
+import { fetchCorrections } from '../data/attendance';
 import { LIVE, useAuth } from '../data/api';
 import { reportLink } from '../data/attendance';
 import { STATUS, deviceOf, fetchSheet, monthName, resolveDispute, shiftMonth, thisMonth } from '../data/timesheet';
@@ -18,6 +20,11 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
   const [sheet, setSheet] = useState(null);
   const [err, setErr] = useState('');
   const [onlyIssues, setOnlyIssues] = useState(false);
+  const [fixDay, setFixDay] = useState(null);
+  const [reqs, setReqs] = useState({}); // gün → çalışanın açık düzeltme talebi
+  useEffect(() => {
+    fetchCorrections({ employeeId: employee.id }).then((l) => setReqs(Object.fromEntries(l.map((c) => [c.date, c]))), () => {});
+  }, [employee.id, sheet]);
 
   const load = useCallback(async () => {
     try { setSheet(await fetchSheet(employee.id, month)); setErr(''); } catch (x) { setErr(x.message); }
@@ -82,10 +89,10 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
           <div className="daily__scroll">
             <table className="table ts__table">
               <thead>
-                <tr><th>Gün</th><th>Giriş</th><th>Çıkış</th><th>Süre</th><th>Not</th></tr>
+                <tr><th>Gün</th><th>Giriş</th><th>Çıkış</th><th>Süre</th><th>Not</th><th className="no-print" aria-label="İşlem" /></tr>
               </thead>
               <tbody>
-                {!days.length && <tr><td colSpan={5} className="muted">Bu ayda dikkat gerektiren gün yok.</td></tr>}
+                {!days.length && <tr><td colSpan={6} className="muted">Bu ayda dikkat gerektiren gün yok.</td></tr>}
                 {days.map((d) => {
                   const off = d.kind !== 'workday' && d.kind !== 'half_day';
                   return (
@@ -94,19 +101,24 @@ export default function MonthTimesheet({ employee, month, onMonth }) {
                       <td className="nowrap tnum">{hhmm(d.first_in)}{d.late_minutes > 0 && <small className="late"> +{d.late_minutes} dk</small>}</td>
                       <td className="nowrap tnum">{hhmm(d.last_out)}</td>
                       <td className="nowrap tnum">{dur(d.worked_seconds)}</td>
-                      <td><DayNote d={d} off={off} /></td>
+                      <td><DayNote d={d} off={off} />{reqs[d.date] && <span className="ts__tags"><Tag tone="warn">Düzeltme talebi</Tag> <span className="small">{reqs[d.date].message}</span></span>}</td>
+                      <td className="no-print">{!d.future && <button type="button" className="linkbtn" onClick={() => setFixDay(d.date)}>Düzenle</button>}</td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
-                <tr><td colSpan={3}><b>Toplam</b></td><td className="nowrap tnum"><b>{dur(t.worked_seconds)}</b></td><td className="small muted">{t.days_present} gün geldi · {t.days_absent} gün gelmedi{t.days_leave ? ` · ${t.days_leave} gün izinli` : ''}</td></tr>
+                <tr><td colSpan={3}><b>Toplam</b></td><td className="nowrap tnum"><b>{dur(t.worked_seconds)}</b></td><td colSpan={2} className="small muted">{t.days_present} gün geldi · {t.days_absent} gün gelmedi{t.days_leave ? ` · ${t.days_leave} gün izinli` : ''}</td></tr>
               </tfoot>
             </table>
           </div>
 
           <PrintSignature sheet={sheet} employee={employee} />
         </>
+      )}
+      {fixDay && (
+        <DayEditor employeeId={employee.id} name={employee.name} date={fixDay} correction={reqs[fixDay] ?? null}
+          onClose={() => setFixDay(null)} onChanged={load} />
       )}
     </section>
   );
@@ -126,7 +138,7 @@ function DayNote({ d, off }) {
   else if (!off && !d.first_in && !d.flagged) tags.push(<Tag key="a" tone="danger">Gelmedi</Tag>);
   if (d.missing_out) tags.push(<Tag key="m" tone="warn">Çıkış eksik</Tag>);
   if (d.flagged) tags.push(<Tag key="f" tone="warn">{d.flagged} kayıt onay bekliyor</Tag>);
-  if (d.events?.some((e) => e.source === 'manual')) tags.push(<Tag key="man" tone="muted">İK manuel kayıt</Tag>);
+  if (d.events?.some((e) => e.source === 'manual' || e.original_ts)) tags.push(<Tag key="man" tone="muted">Yönetici düzeltti</Tag>);
   return tags.length ? <span className="ts__tags">{tags}</span> : null;
 }
 
@@ -183,7 +195,7 @@ function Signoff({ sheet, employee, onChange }) {
 
       {sheet.status === 'disputed' && (
         <form className="ts__resolve no-print" onSubmit={resolve}>
-          <label className="small" htmlFor="ts-note">Gerekirse önce Ana Sayfa → Günlük Giriş-Çıkış veya mobil uygulamadan eksik kaydı düzeltin, sonra çalışana yanıt yazın:</label>
+          <label className="small" htmlFor="ts-note">Gerekirse önce yukarıdaki günlerden "Düzenle" ile eksik kaydı düzeltin, sonra çalışana yanıt yazın:</label>
           <textarea id="ts-note" className="input" rows={2} maxLength={1000} placeholder="Ör. 12 Kasım girişiniz 08:50 olarak eklendi." value={note} onChange={(e) => setNote(e.target.value)} />
           {err && <div className="warn-text" role="alert">{err}</div>}
           <div><button type="submit" className="btn btn--primary" disabled={busy}>{busy ? 'Gönderiliyor…' : 'Yanıtla ve yeniden onaya gönder'}</button></div>

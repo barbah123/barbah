@@ -417,7 +417,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       )
         .bind(note, c.uid, c.uid, ev.id)
         .run();
-      await audit(env, c, 'attendance_remove', 'attendance', ev.id, { note, type: ev.type, ts: ev.ts });
+      await audit(env, c, 'attendance_remove', 'attendance', ev.id, { employee_id: ev.employee_id, note, type: ev.type, ts: ev.ts });
       ctx.waitUntil(notifyFix(env, c, ev.employee_id, `${ev.type === 'in' ? 'Giriş' : 'Çıkış'} kaydınız kaldırıldı: ${note.slice(0, 80)}`));
       return json({ ok: true });
     }
@@ -436,7 +436,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     )
       .bind(ts, type, ev.ts, note, c.uid, c.uid, ev.id)
       .run();
-    await audit(env, c, 'attendance_edit', 'attendance', ev.id, { note, from: ev.ts, to: ts, type });
+    await audit(env, c, 'attendance_edit', 'attendance', ev.id, { employee_id: ev.employee_id, note, from: ev.ts, to: ts, type });
     ctx.waitUntil(notifyFix(env, c, ev.employee_id, `${type === 'in' ? 'Giriş' : 'Çıkış'} saatiniz düzeltildi: ${note.slice(0, 80)}`));
     const row = await env.DB.prepare('SELECT * FROM attendance_events WHERE id = ?').bind(ev.id).first<EventRow>();
     return json(present(row!));
@@ -465,7 +465,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     )
       .bind(id, c.tid, c.eid, b.date, message, b.proposed_in || null, b.proposed_out || null)
       .run();
-    await audit(env, c, 'correction_request', 'attendance', id, { date: b.date });
+    await audit(env, c, 'correction_request', 'attendance', id, { employee_id: c.eid, date: b.date });
     ctx.waitUntil(
       (async () => {
         const me = await env.DB.prepare('SELECT first_name, last_name FROM employees WHERE id = ?').bind(c.eid).first<{ first_name: string; last_name: string }>();
@@ -525,7 +525,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     )
       .bind(b.decision, response, c.uid, r.id)
       .run();
-    await audit(env, c, `correction_${b.decision}`, 'attendance', r.id, { date: r.date, response });
+    await audit(env, c, `correction_${b.decision}`, 'attendance', r.id, { employee_id: r.employee_id, date: r.date, response });
     ctx.waitUntil(
       notifyEmployees(env, c.tid, [r.employee_id], {
         title: b.decision === 'done' ? 'Düzeltme talebiniz tamamlandı' : 'Düzeltme talebiniz reddedildi',

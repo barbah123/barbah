@@ -539,6 +539,10 @@ export function DataTransfer() {
           </div>
           {msg && <p className="field__hint" role="status">{msg}</p>}
         </Card>
+        <Card title="Kolay İK'dan geçiş">
+          <p className="small muted">Çalışanlar, özlük bilgileri, eğitim, tüm izin geçmişi ve devreden yıllık izin bakiyeleri tek dosyayla aktarılır.</p>
+          <Link to="/ayarlar/kolayik" className="btn btn--primary" style={{ marginTop: 10 }}>Kolay İK'dan aktar</Link>
+        </Card>
         <Card title="Dışa aktar">
           <p className="small muted">Aylık puantaj Raporlar'dan Excel olarak alınır. Tüm şirket verisinin (çalışanlar, giriş-çıkışlar, ayarlar) arşivi KVKK'daki veri taşınabilirliği hakkı için hazırlanır.</p>
           <button type="button" className="btn" disabled title="Önizlemede kapalı" style={{ marginTop: 10 }}>Tüm veriyi arşivle (ZIP)</button>

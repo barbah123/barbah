@@ -6,6 +6,8 @@ import MonthTimesheet from '../components/MonthTimesheet';
 import EmployeeLeaves, { LeaveBalanceMini } from '../components/EmployeeLeaves';
 import { defaultMonth } from '../data/timesheet';
 import PersonalInfo from '../components/PersonalInfo';
+import ImportArchive from '../components/ImportArchive';
+import { LIVE, useAuth } from '../data/api';
 
 // Sekme ve ay adreste tutulur: rapordan veya bildirimden doğrudan "Giriş-Çıkış · Kasım" açılabilir
 const TABS = [
@@ -15,10 +17,13 @@ const TABS = [
 
 export default function EmployeeProfile() {
   const { id } = useParams();
+  const { me } = useAuth();
   useEmployees();
+  // Kolay İK arşivi (maaş geçmişi vb.) yalnızca İK'ya görünür
+  const tabs = TABS.concat(!LIVE || me?.role === 'admin' || me?.role === 'hr' ? [['arsiv', 'Kolay İK arşivi']] : []);
   const e = findEmployee(id);
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'kisisel';
+  const tab = tabs.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'kisisel';
   const month = /^\d{4}-\d{2}$/.test(params.get('ay') ?? '') ? params.get('ay') : defaultMonth();
   const go = (sekme, ay) => setParams(ay ? { sekme, ay } : { sekme }, { replace: true });
   if (!e) {
@@ -47,7 +52,7 @@ export default function EmployeeProfile() {
       </header>
 
       <div className="tabs no-print" role="tablist">
-        {TABS.map(([k, t]) => (
+        {tabs.map(([k, t]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={'tab' + (tab === k ? ' active' : '')} onClick={() => go(k)}>{t}</button>
         ))}
       </div>
@@ -84,6 +89,7 @@ export default function EmployeeProfile() {
           )}
           {tab === 'izin' && <EmployeeLeaves employee={e} />}
           {tab === 'vize' && <VisaDocs employee={e} />}
+          {tab === 'arsiv' && <ImportArchive employee={e} />}
           {tab === 'belgeler' && (
             <Card title="Belgeler" action={<Button>Yükle</Button>}>
               {e.documents.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Henüz belge yüklenmedi.</div>}

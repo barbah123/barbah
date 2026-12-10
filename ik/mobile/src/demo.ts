@@ -601,13 +601,16 @@ export function createDemoApi() {
         return wait(out);
       },
       async daily(date = today): Promise<Daily> {
-        const rows: DailyRow[] = emps.map((e) => {
+        const u = emps.find((x) => x.id === me())!;
+        const scope = u.role === 'manager' ? emps.filter((e) => e.id === u.id || TEAM[u.id]?.includes(e.id)) : emps;
+        const rows: DailyRow[] = scope.map((e) => {
           const d = buildDay(e.id, date, false);
+          const leave = leaveOn(e.id, date);
           return {
             id: e.id, first_name: e.first_name, last_name: e.last_name, title: e.title, department_name: e.department_name,
             first_in: d.first_in, last_out: d.last_out, worked_seconds: d.worked_seconds, open: d.open,
             missing_out: d.missing_out, flagged: d.flagged, late_minutes: d.late_minutes, kind: d.kind,
-            state: d.open ? 'iceride' : d.first_in ? 'cikti' : 'gelmedi',
+            state: d.open ? 'iceride' : d.first_in ? 'cikti' : leave ? 'izinli' : 'gelmedi', leave,
           };
         });
         const work = rows[0]?.kind === 'workday';
@@ -615,9 +618,13 @@ export function createDemoApi() {
           date, kind: rows[0]?.kind ?? null, holiday_name: null, rows,
           totals: {
             employees: rows.length, present: rows.filter((r) => r.first_in).length, inside: rows.filter((r) => r.open).length,
-            absent: work ? rows.filter((r) => !r.first_in).length : 0, late: rows.filter((r) => r.late_minutes > 0).length,
-            flagged: rows.reduce((a, r) => a + r.flagged, 0),
+            absent: work ? rows.filter((r) => !r.first_in && !r.leave).length : 0, late: rows.filter((r) => r.late_minutes > 0).length,
+            flagged: rows.reduce((a, r) => a + r.flagged, 0), leave: rows.filter((r) => r.leave && !r.first_in).length,
           },
+          // Önizleme: ekipten biri bugün, biri 3 gün sonra doğum günü
+          birthdays: scope.filter((e) => e.id !== u.id).slice(0, 2).map((e, i) => ({
+            id: e.id, first_name: e.first_name, last_name: e.last_name, title: e.title, day: addD(date, i * 3).slice(5), in_days: i * 3,
+          })),
         });
       },
       review: async () => wait(events.filter((x) => x.status === 'flagged').map((x) => ({ ...x, employee_name: name(x.employee_id) }))),

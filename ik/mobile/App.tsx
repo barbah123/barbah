@@ -116,7 +116,7 @@ export default function App() {
           ) : (
             <>
               <Stack.Screen name="Home">
-                {({ navigation }) => <HomeScreen me={me} go={(n) => navigation.navigate(n)} onNeedConsent={needConsent} />}
+                {({ navigation }) => <HomeScreen me={me} go={(n, p) => navigation.navigate(n, p)} onNeedConsent={needConsent} />}
               </Stack.Screen>
               <Stack.Screen name="History">
                 {({ navigation, route }) => {

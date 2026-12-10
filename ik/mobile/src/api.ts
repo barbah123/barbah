@@ -205,15 +205,20 @@ export interface DailyRow {
   flagged: number;
   late_minutes: number;
   kind: DayKind;
-  state: 'iceride' | 'cikti' | 'gelmedi';
+  state: 'iceride' | 'cikti' | 'gelmedi' | 'izinli';
+  leave?: DayLeave | null;
 }
+
+export interface Birthday { id: string; first_name: string; last_name: string; title: string | null; day: string; in_days: number }
 
 export interface Daily {
   date: string;
   kind: DayKind | null;
   holiday_name: string | null;
-  totals: { employees: number; present: number; inside: number; absent: number; late: number; flagged: number };
+  totals: { employees: number; present: number; inside: number; absent: number; late: number; flagged: number; leave?: number };
   rows: DailyRow[];
+  /** Bugün ve sonraki 7 günde doğum günü olanlar (ekip kapsamı) */
+  birthdays?: Birthday[];
 }
 
 export interface Employee {

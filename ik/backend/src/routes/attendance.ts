@@ -323,6 +323,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
         flagged: rows.reduce((a, r) => a + r.flagged, 0),
       },
       rows,
+      birthdays: await upcomingBirthdays(env, c.tid, emps.map((e) => e.id), date),
     });
   }
 
@@ -537,6 +538,32 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
   }
 
   throw new HttpError(404, 'Bulunamadı');
+}
+
+/** Görülebilen çalışanlardan doğum günü bu tarihte ya da sonraki 7 günde olanlar (yıl/yaş gösterilmez). */
+export async function upcomingBirthdays(env: Env, tid: string, ids: string[], date: string) {
+  if (!ids.length) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT id, first_name, last_name, title, birth_date FROM employees
+     WHERE tenant_id = ? AND status = 'active' AND birth_date IS NOT NULL AND id IN (${ids.map(() => '?').join(',')})`
+  )
+    .bind(tid, ...ids)
+    .all<{ id: string; first_name: string; last_name: string; title: string | null; birth_date: string }>();
+  const out: { id: string; first_name: string; last_name: string; title: string | null; day: string; in_days: number }[] = [];
+  for (let i = 0; i <= 7; i++) {
+    const d = addDays(date, i);
+    const md = d.slice(5);
+    const y = Number(d.slice(0, 4));
+    const noLeap = !((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0);
+    for (const r of results) {
+      const bmd = r.birth_date.slice(5);
+      // 29 Şubat doğumlular artık olmayan yıllarda 28 Şubat'ta kutlanır
+      if (bmd === md || (bmd === '02-29' && md === '02-28' && noLeap)) {
+        out.push({ id: r.id, first_name: r.first_name, last_name: r.last_name, title: r.title, day: md, in_days: i });
+      }
+    }
+  }
+  return out;
 }
 
 export async function scopedEmployees(env: Env, c: Ctx) {

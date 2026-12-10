@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
 import type { Role } from './api';
 
-export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function Header({ title, onBack, left, right }: { title: string; onBack?: () => void; left?: ReactNode; right?: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.header, { paddingTop: insets.top + 8 }]}>
@@ -15,7 +15,7 @@ export function Header({ title, onBack, right }: { title: string; onBack?: () =>
           <Text style={s.back}>‹ Geri</Text>
         </Pressable>
       ) : (
-        <View style={s.headerSide} />
+        <View style={s.headerSide}>{left}</View>
       )}
       <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
       <View style={[s.headerSide, { alignItems: 'flex-end' }]}>{right}</View>

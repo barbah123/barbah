@@ -193,6 +193,8 @@ const ACTIONS = {
   'timesheet.approve:timesheet': ['Aylık puantajını onayladı', 'attendance'], 'timesheet.dispute:timesheet': ['Aylık puantajına itiraz etti', 'attendance'],
   'timesheet.resolve:timesheet': ['Puantaj itirazını yanıtladı', 'attendance'],
   'leave.request:leave': ['İzin talep etti', 'leave'], 'leave.approve:leave': ['İzni onayladı', 'leave'], 'leave.reject:leave': ['İzni reddetti', 'leave'],
+  'leave.report_upload:leave': ['Hastalık raporu yükledi', 'leave'], 'leave.report_view:leave': ['Hastalık raporunu açtı', 'leave'],
+  'leave.report_export:leave': ['Hastalık raporlarını toplu indirdi', 'leave'],
   'leave.cancel:leave': ['İzni iptal etti', 'leave'], 'leave.create:leave': ['Çalışan adına izin girdi', 'leave'], 'leave.adjust:leave': ['İzin bakiyesini düzeltti', 'leave'],
   'leave_type.update:leave_type': ['İzin türünü güncelledi', 'settings'],
   'profile.update:employee': ['Kişisel bilgileri güncelledi', 'employee'], 'profile.education:employee': ['Eğitim bilgisini güncelledi', 'employee'],

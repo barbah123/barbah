@@ -668,3 +668,9 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .field > span { display: block; margin-bottom: 6px; }
 .nav-count { margin-left: auto; background: var(--color-warn-text, #b45309); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
 @media (max-width: 640px) { .corr__item { flex-wrap: wrap; } .corr__acts { flex-direction: row; width: 100%; } }
+
+/* Hastalık raporu belgesi (izin tabloları ve rapor sayfası) */
+.lv__report { margin-top: 4px; }
+.lv__report .linkbtn { padding: 0; }
+.lv__report label.linkbtn { cursor: pointer; display: inline-block; }
+.dstat.is-warn b { color: var(--color-warn-strong); }

@@ -11,7 +11,7 @@ import { isDate } from '../lib/time.ts';
 const SETTINGS = [
   'name', 'timezone', 'workdays', 'work_start', 'work_end', 'late_tolerance_min',
   'morning_reminder_enabled', 'morning_reminder_time', 'evening_reminder_enabled', 'evening_reminder_time',
-  'unverified_policy', 'visa_expiry_enabled', 'visa_expiry_days',
+  'unverified_policy', 'visa_expiry_enabled', 'visa_expiry_days', 'auto_attendance_enabled',
   'legal_name', 'tax_office', 'tax_no', 'phone', 'website', 'address',
 ] as const;
 // Serbest metin alanları ve üst sınırları (boş bırakılırsa NULL)
@@ -30,7 +30,7 @@ async function tenantView(env: Env, tid: string) {
   const t = await env.DB.prepare(
     `SELECT t.id, t.name, t.country, t.timezone, t.workdays, t.work_start, t.work_end, t.late_tolerance_min,
             t.morning_reminder_enabled, t.morning_reminder_time, t.evening_reminder_enabled, t.evening_reminder_time,
-            t.unverified_policy, t.visa_expiry_enabled, t.visa_expiry_days, t.permissions,
+            t.unverified_policy, t.visa_expiry_enabled, t.visa_expiry_days, t.auto_attendance_enabled, t.permissions,
             t.legal_name, t.tax_office, t.tax_no, t.phone, t.website, t.address,
             t.kvkk_version, t.kvkk_text IS NOT NULL AS kvkk_custom, t.created_at,
             s.plan, s.status AS subscription_status, s.seat_limit, s.trial_ends_at, s.current_period_end,
@@ -45,6 +45,7 @@ async function tenantView(env: Env, tid: string) {
     morning_reminder_enabled: !!t.morning_reminder_enabled,
     evening_reminder_enabled: !!t.evening_reminder_enabled,
     visa_expiry_enabled: !!t.visa_expiry_enabled,
+    auto_attendance_enabled: !!t.auto_attendance_enabled,
     permissions: parsePermissions(t.permissions),
     kvkk_custom: !!t.kvkk_custom,
     plan_name: PLANS[t.plan as keyof typeof PLANS]?.name ?? t.plan,

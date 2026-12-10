@@ -5,6 +5,7 @@ import { can, LIVE, useAuth } from '../../data/api';
 import { useEmployees } from '../../data/store';
 import * as S from './sections';
 import LeaveTypes from './LeaveTypes';
+import KolayImport from './KolayImport';
 
 // Ayarlar menüsü. "keys": arama kutusunda bu kelimelerle de bulunur.
 export const GROUPS = [
@@ -27,6 +28,7 @@ export const GROUPS = [
     { id: 'bildirimler', label: 'Bildirimler', desc: 'Hatırlatmalar ve yöneticilere giden uyarılar', keys: 'bildirim hatırlatma sabah akşam push özet vize bitiş', C: S.Notifications },
     { id: 'kvkk', label: 'KVKK aydınlatma metni', desc: 'Çalışanların onayladığı metin ve sürümü', keys: 'kvkk aydınlatma gizlilik onay metin', C: S.Kvkk },
     { id: 'denetim', label: 'Denetim kaydı', desc: 'Kim, ne zaman, neyi değiştirdi', keys: 'denetim log kayıt geçmiş işlem audit', C: S.Audit },
+    { id: 'kolayik', label: "Kolay İK'dan aktar", desc: 'Çalışanlar, özlük, izin geçmişi ve bakiyeler', keys: 'kolay ik kolayik aktar taşı geçiş göç import', C: KolayImport },
     { id: 'veri', label: 'Veri aktarımı', desc: "Excel'den içe aktarma, dışa aktarma", keys: 'excel içe aktar dışa aktar csv yedek', C: S.DataTransfer },
   ] },
 ];

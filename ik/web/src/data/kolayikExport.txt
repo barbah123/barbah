@@ -1,0 +1,64 @@
+// Rita — Kolay İK dışa aktarımı. Kolay İK'ya giriş yaptığınız sekmede (F12 → Console) yapıştırıp Enter'a basın.
+// Yalnızca kendi tarayıcınızda çalışır; veriyi hiçbir yere göndermez, bilgisayarınıza "kolayik-export-….json" indirir.
+// Bu dosyayı Rita → Ayarlar → Veri aktarımı → "Kolay İK'dan aktar" ekranına yükleyin.
+(async () => {
+  const token = localStorage.getItem('auth_token');
+  if (!token) return alert('Kolay İK oturumu bulunamadı. Bu kodu Kolay İK\'ya giriş yaptığınız sekmede çalıştırın.');
+  const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
+  const B = 'https://api.kolayik.com/';
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const call = async (m, u, b, tries = 3) => {
+    const o = { method: m, headers: H, credentials: 'include' };
+    if (b) o.body = JSON.stringify(b);
+    for (let i = 0; i < tries; i++) {
+      try {
+        const r = await fetch(B + u, o);
+        if (r.status === 429 || r.status >= 500) { await wait(1500 * (i + 1)); continue; }
+        if (!r.ok) return null;
+        let j = null; try { j = JSON.parse(await r.text()); } catch (e) {}
+        return j && (j.data !== undefined ? j.data : j);
+      } catch (e) { await wait(1000 * (i + 1)); }
+    }
+    return null;
+  };
+
+  async function extractPerson(id) {
+    const y = new Date().getFullYear(), g = (u) => call('GET', u);
+    const [general, pub, units, managed, social, subs, personal, other, edu, custom, salary, assets, files, leaveTypes, leaveYears] =
+      await Promise.all([
+        g('v1/person/general-info/' + id), g('v1/person/' + id + '/public-info/'), g('v1/person-unit/list/' + id),
+        g('v1/person/' + id + '/managed-units'), g('v1/person/' + id + '/social-links'), g('v1/person/' + id + '/subordinates'),
+        g('v1/person/personal-info/' + id), g('v1/person/other-info/' + id), g('v1/person/educations/' + id),
+        g('v1/person/custom-fields/' + id), g('v1/salary/salary-list/' + id), g('v1/asset/person-assets/' + id),
+        g('v1/profile/file-list/' + id), g('v1/leave/types/' + id), g('v1/leave/year-list/' + id)]);
+    const leaveDays = await call('POST', 'v1/profile/leave-days', { personId: id });
+    const transactions = await call('POST', 'v1_1/transactions/' + id, { startDate: '2010-01-01', endDate: y + '-12-31' });
+    return { id, general, pub, units, managed, social, subs, personal, other, edu, custom, salary, assets, files, leaveTypes, leaveYears, leaveDays, transactions };
+  }
+
+  // Çalışan kimlikleri: aşağıdaki KIMLIKLER listesini doldurun (aktif + pasif). Boş bırakırsanız sorulur.
+  let KIMLIKLER = [];
+  if (!KIMLIKLER.length) {
+    const s = prompt('Aktarılacak çalışanların Kolay İK kimliklerini virgülle ayırarak yapıştırın (aktif + pasif):', '');
+    KIMLIKLER = (s || '').split(/[\s,;]+/).filter(Boolean);
+  }
+  if (!KIMLIKLER.length) return alert('Kimlik listesi boş.');
+
+  const persons = [], failed = [];
+  for (let i = 0; i < KIMLIKLER.length; i++) {
+    const id = KIMLIKLER[i];
+    console.log(`Rita aktarımı: ${i + 1}/${KIMLIKLER.length} (${id})`);
+    try {
+      const p = await extractPerson(id);
+      if (!p.general && !p.pub) failed.push(id); else persons.push(p);
+    } catch (e) { failed.push(id); }
+    await wait(300); // Kolay İK'yı yormamak için
+  }
+  const out = { source: 'kolayik', exported_at: new Date().toISOString(), count: persons.length, failed, persons };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
+  a.download = 'kolayik-export-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  console.log(`Bitti: ${persons.length} kişi indirildi${failed.length ? `, alınamayan: ${failed.join(', ')}` : ''}.`);
+  alert(`Rita aktarım dosyası indirildi: ${persons.length} kişi${failed.length ? ` (${failed.length} kişi alınamadı, Console'a bakın)` : ''}.`);
+})();

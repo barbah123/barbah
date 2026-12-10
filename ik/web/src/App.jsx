@@ -14,6 +14,7 @@ import AttendanceReport from './pages/reports/AttendanceReport';
 import EmployeeReport from './pages/reports/EmployeeReport';
 import LeaveUsageReport from './pages/reports/LeaveUsageReport';
 import LeaveBalanceReport from './pages/reports/LeaveBalanceReport';
+import SickReport from './pages/reports/SickReport';
 import { LIVE, loadMe, logout, useAuth } from './data/api';
 import { loadEmployees } from './data/store';
 import { loadAudit, loadSettings } from './data/settings';
@@ -66,6 +67,7 @@ export default function App() {
           <Route path="calisan" element={<EmployeeReport />} />
           <Route path="izin-kullanim" element={<LeaveUsageReport />} />
           <Route path="izin-bakiye" element={<LeaveBalanceReport />} />
+          <Route path="hastalik-raporlari" element={<SickReport />} />
         </Route>
         <Route path="ayarlar" element={<Settings />} />
         <Route path="ayarlar/:section" element={<Settings />} />

@@ -11,6 +11,7 @@ export const REPORT_GROUPS = [
   { title: 'İzin Raporları', items: [
     { to: 'izin-kullanim', label: 'İzin kullanımı', desc: 'Tarih aralığında kim, hangi türde kaç gün izin kullandı' },
     { to: 'izin-bakiye', label: 'İzin bakiyeleri', desc: 'Yasal yıllık izin hakkı, kullanılan, kalan ve sonraki hak ediş' },
+    { to: 'hastalik-raporlari', label: 'Hastalık raporları', desc: 'Ay ay yüklenen raporlar, onay durumu ve tümünü ZIP olarak indirme' },
   ] },
 ];
 

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Face, Tag } from './ui';
 import { can } from '../data/api';
 import { isoDate } from '../data/dates';
-import { STATUS, cancelLeave, createLeave, decideLeave, estimateDays, fetchEmployeeLeaves, fetchTypes, fmtDays, rangeText } from '../data/leaves';
+import { STATUS, attachReport, cancelLeave, openReport, createLeave, decideLeave, estimateDays, fetchEmployeeLeaves, fetchTypes, fmtDays, rangeText } from '../data/leaves';
 import { matches, useEmployees } from '../data/store';
 
 /** Talep tablosu. showEmployee=false: çalışan kartında (kişi sütunu gizli). */
@@ -48,7 +48,10 @@ export function LeaveTable({ rows, showEmployee = true, onChange, empty = 'Kayı
                     </Link>
                   </td>
                 )}
-                <td data-l="Tür">{r.type_name}{!r.paid && <div className="row__meta">ücretsiz</div>}</td>
+                <td data-l="Tür">
+                  {r.type_name}{!r.paid && <div className="row__meta">ücretsiz</div>}
+                  <ReportCell r={r} onChange={onChange} onError={setErr} />
+                </td>
                 <td data-l="Tarih" className="nowrap">{rangeText(r.start_date, r.end_date)}{r.half_day ? <div className="row__meta">yarım gün</div> : null}</td>
                 <td data-l="Gün" className="num tnum nowrap">{fmtDays(r.days)}</td>
                 <td data-l="Durum">
@@ -84,11 +87,42 @@ export function LeaveTable({ rows, showEmployee = true, onChange, empty = 'Kayı
   );
 }
 
+/** Tablo hücresi: rapor varsa "Raporu aç", hastalık izninde eksikse "Rapor ekle" (İK / onaylayan). */
+export function ReportCell({ r, onChange, onError, bare = false }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (fn) => { onError?.(''); setBusy(true); try { await fn(); } catch (x) { onError?.(x.message); } setBusy(false); };
+  const mayAttach = (r.can_decide || can('employees')) && (r.status === 'pending' || r.status === 'approved');
+  if (r.report_id) {
+    return (
+      <div className="lv__report no-print">
+        <button type="button" className="linkbtn small" disabled={busy} onClick={() => run(() => openReport(r.id))} title={r.report_name || ''}>
+          📎 Raporu aç
+        </button>
+        {!bare && r.report_institution && <div className="row__meta">{r.report_institution}</div>}
+      </div>
+    );
+  }
+  if (r.type_code !== 'sick' || r.status === 'rejected' || r.status === 'cancelled') return null;
+  return (
+    <div className="lv__report">
+      <div className="row__meta warn-text">Rapor eklenmemiş</div>
+      {mayAttach && (
+        <label className="linkbtn small no-print">
+          {busy ? 'Yükleniyor…' : '+ Rapor ekle'}
+          <input type="file" hidden accept="application/pdf,image/*" disabled={busy}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => { await attachReport(r.id, f); onChange?.(); }); }} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 /** İK / yetkili müdür çalışan adına izin girer; kayıt onaylı olarak düşer. */
 export function LeaveForm({ employee, onDone, onCancel }) {
   const emps = useEmployees();
   const [types, setTypes] = useState([]);
-  const [f, setF] = useState({ employee_id: employee?.id ?? '', type_id: '', start: isoDate(), end: isoDate(), half: false, note: '' });
+  const [f, setF] = useState({ employee_id: employee?.id ?? '', type_id: '', start: isoDate(), end: isoDate(), half: false, note: '', institution: '' });
+  const [file, setFile] = useState(null);
   const [q, setQ] = useState('');
   const [bal, setBal] = useState(null);
   const [err, setErr] = useState('');
@@ -113,6 +147,10 @@ export function LeaveForm({ employee, onDone, onCancel }) {
     setBusy(true); setErr('');
     try {
       const r = await createLeave({ employee_id: f.employee_id, type_id: f.type_id, start_date: f.start, end_date: f.end, half_day: f.half && single, note: f.note.trim() || undefined });
+      if (file && type?.code === 'sick') {
+        try { await attachReport(r.id, file, f.institution.trim() || undefined); }
+        catch (x) { r.warning = [r.warning, `İzin kaydedildi ama rapor yüklenemedi: ${x.message}`].filter(Boolean).join(' '); }
+      }
       onDone?.(r);
     } catch (x) { setErr(x.message); }
     setBusy(false);
@@ -162,6 +200,15 @@ export function LeaveForm({ employee, onDone, onCancel }) {
           </div>
         )}
       </div>
+      {type?.code === 'sick' && (
+        <div className="lv__dates">
+          <div><label className="label" htmlFor="lv-i">Raporu veren kurum</label><input id="lv-i" className="input" maxLength={120} value={f.institution} onChange={set('institution')} placeholder="Ör. Devlet hastanesi" /></div>
+          <div>
+            <label className="label" htmlFor="lv-f">Rapor belgesi (PDF / fotoğraf)</label>
+            <input id="lv-f" type="file" className="input" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </div>
+        </div>
+      )}
       <div><label className="label" htmlFor="lv-n">Açıklama (isteğe bağlı)</label><input id="lv-n" className="input" maxLength={500} value={f.note} onChange={set('note')} placeholder="Ör. Doktor raporu, evrak İK'da" /></div>
       {err && <div className="warn-text" role="alert">{err}</div>}
       <div className="lv__foot">

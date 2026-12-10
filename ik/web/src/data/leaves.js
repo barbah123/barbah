@@ -150,6 +150,56 @@ export async function addAdjustment(eid, days, note) {
   return { balance: previewBalance(eid) };
 }
 
+// ------------------------------------------------------------------ Hastalık raporu belgeleri
+const PREVIEW_FILE = 'Önizlemede dosya açılmaz. Canlıda rapor 5 dakika geçerli, yalnızca yetkili kişiye özel bir bağlantıyla açılır.';
+
+/** Kısa ömürlü bağlantıyı yeni sekmede açar. Sekme tıklama anında açılır (açılır pencere engeline takılmasın). */
+async function openLink(getUrl) {
+  if (!LIVE) throw new Error(PREVIEW_FILE);
+  const w = window.open('about:blank', '_blank');
+  try {
+    const { url } = await getUrl();
+    if (w) w.location.href = url; else window.location.href = url;
+  } catch (x) { w?.close(); throw x; }
+}
+export const openReport = (id) => openLink(() => request(`/leaves/${id}/report/link`));
+
+/** İK / onaylayan: izne rapor belgesi ekler ya da değiştirir. */
+export async function attachReport(id, file, institution) {
+  if (file.size > 10 * 1024 * 1024) throw new Error('Dosya en fazla 10 MB olabilir.');
+  if (LIVE) {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (institution) form.append('institution', institution);
+    const r = await request(`/leaves/${id}/report`, { method: 'POST', form });
+    bump();
+    return r;
+  }
+  const r = P.list.find((x) => x.id === id);
+  Object.assign(r, { report_id: 'rf' + Date.now(), report_name: file.name, report_type: file.type, report_size: file.size, report_institution: institution || r.report_institution || null, report_uploaded_at: Math.floor(Date.now() / 1000) });
+  bump();
+  return P.row(r);
+}
+
+/** Raporlar → Hastalık raporları (yalnızca İK / yönetici) */
+export async function fetchSickReport(month) {
+  if (LIVE) return request(`/reports/sick?month=${month}`);
+  const [y, m] = month.split('-').map(Number);
+  const from = `${month}-01`, to = isoDate(new Date(y, m, 0));
+  const rows = P.rows().filter((r) => ['approved', 'pending', 'rejected'].includes(r.status) && r.start_date <= to && r.end_date >= from && (r.type_code === 'sick' || r.report_id))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  return {
+    month, from, to, rows,
+    totals: {
+      reports: rows.length, approved: rows.filter((r) => r.status === 'approved').length, pending: rows.filter((r) => r.status === 'pending').length,
+      missing_file: rows.filter((r) => !r.report_id && r.status !== 'rejected').length,
+      days: rows.filter((r) => r.status === 'approved').reduce((a, r) => a + r.days, 0),
+    },
+  };
+}
+/** Ayın onaylı raporları tek ZIP (+ liste.csv) */
+export const downloadSickZip = (month) => openLink(() => request('/reports/sick/link', { method: 'POST', body: { month } }));
+
 // Raporlar
 export async function fetchEmployeeReport() {
   if (LIVE) return request('/reports/employees');
@@ -264,7 +314,11 @@ if (!LIVE) {
   P.add({ employee_id: 1, type: 'annual', from: nextMon(14), to: nextMon(18), status: 'pending', note: 'Yılbaşı tatili' });
   P.add({ employee_id: 3, type: 'annual', from: '2026-09-07', to: '2026-09-11', status: 'approved', by: 'Ayşe Çelik' });
   P.add({ employee_id: 3, type: 'excuse', from: nextMon(2), to: nextMon(2), status: 'pending', note: 'Taşınma' });
-  P.add({ employee_id: 4, type: 'sick', from: d(-9), to: d(-7), status: 'approved', by: 'Selin Arslan', note: 'Doktor raporu' });
+  Object.assign(P.add({ employee_id: 4, type: 'sick', from: d(-9), to: d(-7), status: 'approved', by: 'Selin Arslan', note: 'Doktor raporu' }),
+    { report_id: 'rf1', report_name: 'rapor.pdf', report_type: 'application/pdf', report_size: 184000, report_institution: 'Aile sağlığı merkezi' });
+  Object.assign(P.add({ employee_id: 5, type: 'sick', from: d(-1), to: d(0), status: 'pending', note: 'Grip' }),
+    { report_id: 'rf2', report_name: 'rapor.jpg', report_type: 'image/jpeg', report_size: 912000, report_institution: 'Devlet hastanesi' });
+  P.add({ employee_id: 3, type: 'sick', from: d(-20), to: d(-20), status: 'approved', by: 'Ayşe Çelik' });
   P.add({ employee_id: 4, type: 'annual', from: '2026-06-01', to: '2026-06-05', status: 'approved', by: 'Barbah Yönetici' });
   P.add({ employee_id: 6, type: 'annual', from: d(-1), to: d(3), status: 'approved', by: 'Barbah Yönetici' });
   P.add({ employee_id: 6, type: 'annual', from: '2026-04-20', to: '2026-04-24', status: 'approved', by: 'Barbah Yönetici' });

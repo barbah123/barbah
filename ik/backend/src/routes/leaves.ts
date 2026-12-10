@@ -9,6 +9,7 @@ import { approversOf, notifyEmployees } from '../lib/push.ts';
 import { balanceOf, countDays, DEFAULT_LEAVE_TYPES, rangeText, type Balance } from '../lib/leave.ts';
 import { loadCalendar } from '../lib/timesheet.ts';
 import { isDate } from '../lib/time.ts';
+import { deleteLeaveFiles } from './leaveFiles.ts';
 
 export interface LeaveType {
   id: string; code: string; name: string; paid: number; counting: 'workdays' | 'calendar';
@@ -59,12 +60,15 @@ export async function balanceFor(env: Env, tid: string, eid: string, today: stri
 
 const REQ_SELECT = `SELECT r.*, t.code AS type_code, t.name AS type_name, t.paid, t.uses_balance,
     e.first_name, e.last_name, e.title, d.name AS department_name,
-    (de.first_name || ' ' || de.last_name) AS decided_by_name
+    (de.first_name || ' ' || de.last_name) AS decided_by_name,
+    f.id AS report_id, f.file_name AS report_name, f.content_type AS report_type, f.size AS report_size,
+    f.institution AS report_institution, f.created_at AS report_uploaded_at
   FROM leave_requests r
   JOIN leave_types t ON t.id = r.type_id
   JOIN employees e ON e.id = r.employee_id
   LEFT JOIN departments d ON d.id = e.department_id
-  LEFT JOIN users du ON du.id = r.decided_by LEFT JOIN employees de ON de.id = du.employee_id`;
+  LEFT JOIN users du ON du.id = r.decided_by LEFT JOIN employees de ON de.id = du.employee_id
+  LEFT JOIN leave_files f ON f.leave_id = r.id`;
 
 /** Onaylı izinler (puantaj, günlük ekran ve hatırlatmalar için). */
 export async function approvedLeaves(env: Env, tid: string, from: string, to: string, employeeIds?: string[]) {
@@ -79,7 +83,7 @@ export async function approvedLeaves(env: Env, tid: string, from: string, to: st
 }
 
 /** Bu kişi bu çalışanın iznini onaylayabilir mi? Kendi iznini yalnızca başka onaylayan yoksa yönetici onaylar. */
-async function canDecide(c: Ctx, env: Env, eid: string): Promise<boolean> {
+export async function canDecide(c: Ctx, env: Env, eid: string): Promise<boolean> {
   if (eid === c.eid) {
     if (c.role !== 'admin') return false;
     const other = await env.DB.prepare(
@@ -93,7 +97,7 @@ async function canDecide(c: Ctx, env: Env, eid: string): Promise<boolean> {
 
 interface NewLeave { type_id?: string; start_date?: string; end_date?: string; half_day?: boolean; note?: string }
 
-async function validateLeave(env: Env, tid: string, eid: string, b: NewLeave, opts: { checkBalance: boolean; exceptId?: string }) {
+export async function validateLeave(env: Env, tid: string, eid: string, b: NewLeave, opts: { checkBalance: boolean; exceptId?: string }) {
   const types = await leaveTypes(env, tid);
   const type = types.find((t) => t.id === b.type_id && t.active);
   if (!type) throw new HttpError(400, 'İzin türünü seçin');
@@ -124,7 +128,7 @@ async function validateLeave(env: Env, tid: string, eid: string, b: NewLeave, op
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
-async function getRequest(env: Env, tid: string, id: string) {
+export async function getRequest(env: Env, tid: string, id: string) {
   const r = await env.DB.prepare(`${REQ_SELECT} WHERE r.id = ? AND r.tenant_id = ?`).bind(id, tid).first<any>();
   if (!r) throw new HttpError(404, 'İzin talebi bulunamadı');
   return r;
@@ -206,6 +210,7 @@ export async function leaveRoutes(request: Request, env: Env, path: string, ctx:
       throw new HttpError(409, r.status === 'approved' ? 'Başlamış bir izin iptal edilemez; İK ile görüşün' : 'Bu talep iptal edilemez');
     }
     await env.DB.prepare(`UPDATE leave_requests SET status = 'cancelled', decided_at = unixepoch() WHERE id = ? AND status = ?`).bind(r.id, r.status).run();
+    await deleteLeaveFiles(env, 'leave_id = ?', r.id); // iptal edilen talebin sağlık raporu saklanmaz
     await audit(env, c, 'leave.cancel', 'leave', r.id, { type: r.type_name, from: r.start_date, to: r.end_date, was: r.status });
     if (r.status === 'approved') {
       ctx.waitUntil((async () => notifyEmployees(env, c.tid, await approversOf(env, c.tid, c.eid, 'leaves'), {

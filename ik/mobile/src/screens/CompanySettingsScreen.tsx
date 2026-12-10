@@ -28,6 +28,7 @@ export default function CompanySettingsScreen({ me, onBack, onDeleted }: { me: M
         late_tolerance_min: Number(t!.late_tolerance_min),
         morning_reminder_enabled: t!.morning_reminder_enabled, morning_reminder_time: t!.morning_reminder_time,
         evening_reminder_enabled: t!.evening_reminder_enabled, evening_reminder_time: t!.evening_reminder_time,
+        auto_attendance_enabled: t!.auto_attendance_enabled,
       }));
       Alert.alert('Kaydedildi');
     } catch (e: any) {
@@ -68,6 +69,16 @@ export default function CompanySettingsScreen({ me, onBack, onDeleted }: { me: M
           <Input label="Geç kalma toleransı (dk)" keyboardType="number-pad" value={String(t.late_tolerance_min)}
             onChangeText={(v) => up({ late_tolerance_min: Number(v.replace(/\D/g, '')) || 0 })} />
           <Text style={s.sub}>Resmi tatiller ve arifeler otomatik uygulanır.</Text>
+        </Card>
+
+        <Card>
+          <Text style={s.h2}>Giriş-çıkış</Text>
+          <ToggleRow
+            title="Otomatik giriş-çıkış"
+            sub="Çalışan işyeri bölgesine girince giriş, ayrılınca çıkış kendiliğinden alınır ve bildirim gider. Öğle arası gibi ara çıkışlar kaydedilir; puantajda günün ilk girişi ile son çıkışı esas alınır."
+            value={t.auto_attendance_enabled} onChange={(v) => up({ auto_attendance_enabled: v })}
+          />
+          <Text style={s.sub}>Çalışanlar kayıtlarını değiştiremez; eksik/yanlış kayıt için düzeltme talebi bırakır, yönetici düzeltir.</Text>
         </Card>
 
         <Card>

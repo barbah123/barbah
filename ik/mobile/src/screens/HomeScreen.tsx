@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { api, AttendanceEvent, Me, MonthSheet, Today, can } from '../api';
+import { AutoState, syncAutoAttendance } from '../autoAttendance';
+import { CorrectionForm } from '../attendanceFix';
+import { getItem, setItem } from '../storage';
 import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../signals';
-import { colors, duration, hhmm } from '../theme';
+import { colors, dayLabel, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, s } from '../ui';
 
-export type Nav = 'Personal' | 'Leaves' | 'LeaveApprovals' | 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company';
+export type Nav = 'Personal' | 'Leaves' | 'LeaveApprovals' | 'Timesheet' | 'Documents' | 'History' | 'Team' | 'Review' | 'Employees' | 'Workplace' | 'Account' | 'Company' | 'Corrections';
 
 export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: Nav) => void; onNeedConsent: () => void }) {
   const [today, setToday] = useState<Today | null>(null);
@@ -21,10 +24,39 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
   const [sheetDue, setSheetDue] = useState<MonthSheet | null>(null);
   // Onayımı bekleyen izin talepleri (müdür / İK)
   const [leavePending, setLeavePending] = useState(0);
+  // Bekleyen giriş-çıkış düzeltme talepleri (müdür / İK)
+  const [corrPending, setCorrPending] = useState(0);
+  const canCorrect = me.role === 'admin' || me.role === 'hr' || (me.role === 'manager' && can(me, 'review'));
+  const [asking, setAsking] = useState<string | null>(null);
+  const [auto, setAuto] = useState<AutoState | null>(null);
   useEffect(() => {
     if (me.role === 'employee' || !can(me, 'leaves')) return;
     api.leaves.list('pending').then((l) => setLeavePending(l.filter((x) => x.can_decide).length), () => {});
   }, [me]);
+  useEffect(() => {
+    if (canCorrect) api.attendance.corrections.list({ status: 'open' }).then((l) => setCorrPending(l.length), () => {});
+  }, [canCorrect]);
+  // Otomatik giriş-çıkış: ilk açılışta izni (açıklamayla) iste, sonraki açılışlarda bölgeleri güncelle
+  useEffect(() => {
+    (async () => {
+      let st = await syncAutoAttendance(false);
+      if (st === 'need_permission' && !(await getItem('ik_auto_asked'))) {
+        await setItem('ik_auto_asked', '1');
+        st = await new Promise<AutoState>((done) =>
+          Alert.alert(
+            'Otomatik giriş-çıkış',
+            'İşyerine vardığında girişin, ayrıldığında çıkışın kendiliğinden alınsın ve bildirim gelsin. ' +
+              'Bunun için konum iznini "Her zaman" olarak vermen gerekir. Konumun sürekli izlenmez; yalnızca işyeri bölgesine girip çıktığında bir kez okunur.',
+            [
+              { text: 'Şimdi değil', style: 'cancel', onPress: () => done('need_permission') },
+              { text: 'Devam', onPress: () => syncAutoAttendance(true).then(done) },
+            ]
+          )
+        );
+      }
+      setAuto(st);
+    })().catch(() => {});
+  }, []);
   useEffect(() => {
     (async () => {
       const cur = await api.timesheet.mine();
@@ -69,13 +101,18 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
     try {
       const [loc, w, device_uid] = await Promise.all([readLocation(), readWifi(), getDeviceUid()]);
       setWifi(w);
-      const ev = await api.attendance.punch({
+      const r = await api.attendance.punch({
         type: today.next_action,
         device_uid,
         ssid: w.ssid,
         bssid: w.bssid,
         ...(loc ?? {}),
       });
+      if ('skipped' in r) {
+        setError(r.message);
+        return void (await load());
+      }
+      const ev = r;
       setLast(ev);
       if (ev.status === 'flagged') {
         Alert.alert(
@@ -125,6 +162,14 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
             </Card>
           </Pressable>
         )}
+        {today?.missing_out_days?.map((d) => (
+          <Pressable key={d} onPress={() => setAsking(d)}>
+            <Card style={{ borderColor: colors.danger, backgroundColor: '#fdecec' }}>
+              <Text style={[s.text, { fontWeight: '700', color: colors.danger }]}>{dayLabel(d)}: çıkış kaydın eksik</Text>
+              <Text style={s.sub}>O gün çıkışın alınmamış; süren hesaplanmıyor. Çıkış saatini yöneticine bildir ›</Text>
+            </Card>
+          </Pressable>
+        ))}
         <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Merhaba {me.first_name}</Text>
         <Text style={[s.sub, { marginBottom: 16 }]}>
           {[me.title, me.department_name].filter(Boolean).join(' · ') || ' '}
@@ -166,6 +211,14 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
             {'  ·  '}
             {deviceStatus === 'approved' ? 'Cihaz onaylı' : deviceStatus === 'pending' ? 'Cihaz onay bekliyor' : deviceStatus === 'conflict' ? 'Cihaz başka çalışana kayıtlı' : 'Cihaz kontrol ediliyor'}
           </Text>
+          {today?.auto_attendance && auto && auto !== 'unsupported' && auto !== 'disabled' && (
+            <Text
+              style={[s.sub, { marginTop: 6, fontSize: 12, textAlign: 'center', color: auto === 'active' ? colors.in : colors.warn }]}
+              onPress={auto === 'need_permission' ? () => syncAutoAttendance(true).then((st) => { setAuto(st); if (st === 'need_permission') Linking.openSettings(); }) : undefined}
+            >
+              {auto === 'active' ? 'Otomatik giriş-çıkış açık ✓' : auto === 'no_workplace' ? 'Otomatik giriş-çıkış: işyeri konumu tanımlı değil' : 'Otomatik giriş-çıkış için konum iznini "Her zaman" yap ›'}
+            </Text>
+          )}
           {last && (
             <Text style={[s.sub, { marginTop: 6, fontSize: 12 }]}>
               Son kayıt {hhmm(last.ts)} · {last.status === 'accepted' ? 'doğrulandı ✓' : 'onay bekliyor'}
@@ -178,7 +231,7 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
             <Text style={s.h2}>Bugünkü hareketler</Text>
             {today.events.map((e) => (
               <View key={e.id} style={[s.row, { justifyContent: 'space-between', paddingVertical: 6 }]}>
-                <Text style={s.text}>{e.type === 'in' ? '→ Giriş' : '← Çıkış'}  {hhmm(e.ts)}</Text>
+                <Text style={s.text}>{e.type === 'in' ? '→ Giriş' : '← Çıkış'}  {hhmm(e.ts)}{e.auto ? '  · otomatik' : ''}</Text>
                 <StatusBadge status={e.status} />
               </View>
             ))}
@@ -192,11 +245,13 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
         <Menu label="Vize belgelerim" onPress={() => go('Documents')} />
         {canManage && <Menu label="Ekip durumu (bugün)" onPress={() => go('Team')} />}
         {canApprove && <Menu label="Onay bekleyenler" onPress={() => go('Review')} />}
+        {canCorrect && <Menu label="Düzeltme talepleri" count={corrPending} onPress={() => go('Corrections')} />}
         {canManage && can(me, 'leaves') && <Menu label="İzin onayları" count={leavePending} onPress={() => go('LeaveApprovals')} />}
         {canEmployees && <Menu label={isHR ? 'Çalışanlar' : 'Ekibim'} onPress={() => go('Employees')} />}
         {can(me, 'settings') && <Menu label="İşyeri ve ağ ayarları" onPress={() => go('Workplace')} />}
         {can(me, 'settings') && <Menu label="Şirket ayarları ve hatırlatmalar" onPress={() => go('Company')} />}
       </ScrollView>
+      <CorrectionForm date={asking} onClose={() => setAsking(null)} onSent={() => { setAsking(null); load(); }} />
     </View>
   );
 }

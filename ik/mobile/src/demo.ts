@@ -3,7 +3,7 @@
 import { matchesQuery } from './text';
 import type {
   AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
-  PunchInput, Role, TenantSettings, Today, Workplace, PersonalProfile, EducationInput, Education,
+  PunchInput, PunchSkipped, Correction, NewCorrection, Role, TenantSettings, Today, Workplace, PersonalProfile, EducationInput, Education,
 } from './api';
 import { completion, eduSummary, isEmail, isPhone, mask, normIban, SECRET, validIban, validTCKN } from './personal';
 import { defaultDemoKvkk } from './demoText';
@@ -53,7 +53,7 @@ const tenant: TenantSettings = {
   id: 't-arita', name: 'Arita', timezone: 'Europe/Istanbul', workdays: [1, 2, 3, 4, 5],
   work_start: '09:00', work_end: '18:00', late_tolerance_min: 10,
   morning_reminder_enabled: true, morning_reminder_time: '08:45',
-  evening_reminder_enabled: true, evening_reminder_time: '18:00',
+  evening_reminder_enabled: true, evening_reminder_time: '18:00', auto_attendance_enabled: true,
   kvkk_version: 1, kvkk_custom: false, plan: 'trial', plan_name: 'Deneme (30 gün)',
   subscription_status: 'trialing', seat_limit: 25, active_employees: emps.length,
   trial_ends_at: nowS() + 24 * 86400, current_period_end: null,
@@ -74,6 +74,7 @@ const ev = (employee_id: string, type: 'in' | 'out', ts: number, extra: Partial<
 // Son 30 günün kayıtları (hafta içi), bugün dahil — bugün bazıları içeride, biri gelmedi, biri geç.
 const events: AttendanceEvent[] = [];
 const today = iso(new Date());
+const missedDay = (() => { let n = 0; for (let i = 1; i < 10; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (d.getDay() % 6 !== 0 && ++n === 2) return i; } return 2; })();
 const minNow = new Date().getHours() * 60 + new Date().getMinutes();
 for (let i = 45; i >= 0; i--) {
   const d = new Date();
@@ -87,9 +88,16 @@ for (let i = 45; i >= 0; i--) {
     const jitter = ((i * 7 + k * 13) % 15) - 6;
     const arrive = e.arrive + jitter + (i === 0 && e.id === 'e-elif' ? 20 : 0);
     if (i === 0 && arrive > minNow) return;
-    events.push(ev(e.id, 'in', at(date, Math.floor(arrive / 60), arrive % 60)));
+    const auto = (i + k) % 3 !== 0; // önizleme: kayıtların çoğu otomatik (bölge izleme) alınmış
+    events.push(ev(e.id, 'in', at(date, Math.floor(arrive / 60), arrive % 60), { auto }));
+    // Öğle arası: bazı günler işyerinden çıkıp dönmüş (ara çıkış kaydedilir, süre ilk giriş → son çıkış)
+    if (auto && (i + k) % 4 === 0 && (i > 0 || minNow > 13 * 60 + 40)) {
+      events.push(ev(e.id, 'out', at(date, 12, 35), { auto }), ev(e.id, 'in', at(date, 13, 30), { auto }));
+    }
     const leave = e.leave - jitter;
-    if (i > 0 || leave < minNow) events.push(ev(e.id, 'out', at(date, Math.floor(leave / 60), leave % 60)));
+    // Barbah ve Can'ın 2 iş günü önceki çıkışı eksik: ana sayfada "düzeltme iste" uyarısı görünsün
+    if ((e.id === 'e-barbah' || e.id === 'e-can') && i === missedDay) return;
+    if (i > 0 || leave < minNow) events.push(ev(e.id, 'out', at(date, Math.floor(leave / 60), leave % 60), { auto }));
   });
 }
 // Onay bekleyen iki kayıt
@@ -113,13 +121,14 @@ const valid = (x: AttendanceEvent) => x.status === 'accepted' || x.status === 'a
 function buildDay(eid: string, date: string, withEvents: boolean): Day {
   const s = at(date, 0, 0), e = s + 86400;
   const mine = events.filter((x) => x.employee_id === eid && x.ts >= s && x.ts < e).sort((a, b) => a.ts - b.ts);
-  let worked = 0, open: number | null = null, first: number | null = null, last: number | null = null;
-  for (const x of mine.filter(valid)) {
-    if (x.type === 'in') { first ??= x.ts; open ??= x.ts; }
-    else { last = x.ts; if (open !== null) { worked += x.ts - open; open = null; } }
-  }
-  const ongoing = open !== null && date === today;
-  if (ongoing) worked += nowS() - open!;
+  // Sunucuyla aynı kural: süre = günün ilk girişi → son çıkışı (ara çıkışlar düşülmez)
+  const v = mine.filter(valid);
+  const first = v.find((x) => x.type === 'in')?.ts ?? null;
+  const last = first === null ? null : [...v].reverse().find((x) => x.type === 'out' && x.ts > first)?.ts ?? null;
+  const inside = first !== null && v[v.length - 1].type === 'in';
+  const ongoing = inside && date === today;
+  const worked = first === null ? 0 : ongoing ? nowS() - first : last ? last - first : 0;
+  const open = inside ? first : null;
   const dow = new Date(s * 1000).getDay();
   const weekend = dow === 0 || dow === 6;
   const firstMin = first ? new Date(first * 1000).getHours() * 60 + new Date(first * 1000).getMinutes() : 0;
@@ -269,7 +278,15 @@ function monthSheet(eid: string, month: string): MonthSheet {
   };
 }
 
-const lastValid = (eid: string) => events.filter((x) => x.employee_id === eid && valid(x)).sort((a, b) => b.ts - a.ts)[0];
+// Yalnızca bugünün kayıtları: dün çıkışsız kalan giriş bugüne taşınmaz
+const lastValid = (eid: string) => events.filter((x) => x.employee_id === eid && valid(x) && x.ts >= at(today, 0, 0)).sort((a, b) => b.ts - a.ts)[0];
+const corrections: Correction[] = [];
+/** Sunucudaki kuralın aynısı: çalışan düzeltemez, müdür kendi kaydını düzeltemez */
+function requireFixer(eid: string) {
+  const u = emps.find((x) => x.id === me())!;
+  const role = u.role ?? 'employee';
+  if (role === 'employee' || (eid === u.id && role !== 'admin')) throw fail(403, 'Bu kaydı düzeltme yetkiniz yok');
+}
 const name = (eid: string) => { const e = emps.find((x) => x.id === eid)!; return `${e.first_name} ${e.last_name}`; };
 
 let session: string | null = null;  // employee id
@@ -495,24 +512,92 @@ export function createDemoApi() {
       revoke: async (did: string) => { devices.find((d) => d.id === did)!.status = 'revoked'; return wait({}); },
     },
     attendance: {
-      async punch(b: PunchInput): Promise<AttendanceEvent> {
+      async punch(b: PunchInput): Promise<AttendanceEvent | PunchSkipped> {
         const eid = me();
         const last = lastValid(eid);
         const type = b.type ?? (last?.type === 'in' ? 'out' : 'in');
         if (last && nowS() - last.ts < 60) throw fail(429, 'Çok sık deneme; bir dakika bekleyin');
-        const x = ev(eid, type, nowS());
+        if (type === 'in' && last?.type === 'in') throw fail(409, 'Zaten giriş yapılmış; önce çıkış yapın');
+        if (type === 'out' && last?.type !== 'in') throw fail(409, 'Bugün açık bir giriş kaydı yok');
+        const x = ev(eid, type, nowS(), { auto: b.trigger === 'geofence' });
         events.push(x);
         return wait(x);
       },
       async today(): Promise<Today> {
         const eid = me();
         const last = lastValid(eid);
-        return wait({ ...buildDay(eid, today, true), next_action: last?.type === 'in' && buildDay(eid, today, false).open ? 'out' : 'in', open_since: null });
+        const asked = new Set(corrections.filter((c) => c.employee_id === eid && (c.status === 'open' || c.status === 'done')).map((c) => c.date));
+        const missing: string[] = [];
+        for (let i = 7; i >= 1; i--) { const d = addD(today, -i); if (buildDay(eid, d, false).missing_out && !asked.has(d)) missing.push(d); }
+        return wait({
+          ...buildDay(eid, today, true), next_action: last?.type === 'in' ? 'out' : 'in', open_since: null,
+          missing_out_days: missing, auto_attendance: tenant.auto_attendance_enabled,
+        });
+      },
+      geofences: async () => wait({
+        enabled: tenant.auto_attendance_enabled,
+        regions: [{ id: workplace.id, name: workplace.name, lat: workplace.lat!, lng: workplace.lng!, radius_m: Math.max(150, workplace.radius_m ?? 150) }],
+      }),
+      async manual(b: { employee_id: string; type: 'in' | 'out'; date: string; time: string; note: string }) {
+        requireFixer(b.employee_id);
+        const [h, m] = b.time.split(':').map(Number);
+        const x = ev(b.employee_id, b.type, at(b.date, h, m), { source: 'manual', status: 'approved', note: b.note });
+        events.push(x);
+        return wait({ id: x.id });
+      },
+      async edit(eid: string, b: { time?: string; type?: 'in' | 'out'; note: string }) {
+        const x = events.find((e) => e.id === eid);
+        if (!x) throw fail(404, 'Kayıt bulunamadı');
+        requireFixer(x.employee_id);
+        if (b.time) {
+          const [h, m] = b.time.split(':').map(Number);
+          const d = new Date(x.ts * 1000);
+          x.original_ts ??= x.ts;
+          x.ts = at(iso(d), h, m);
+        }
+        if (b.type) x.type = b.type;
+        x.note = b.note; x.edited_at = nowS();
+        if (x.status === 'rejected' || x.status === 'flagged') x.status = 'approved';
+        return wait(x);
+      },
+      async remove(eid: string, note: string) {
+        const x = events.find((e) => e.id === eid);
+        if (!x) throw fail(404, 'Kayıt bulunamadı');
+        requireFixer(x.employee_id);
+        x.status = 'rejected'; x.note = note;
+        return wait({ ok: true as const });
+      },
+      corrections: {
+        mine: async () => wait(corrections.filter((c) => c.employee_id === me()).sort((a, b) => b.created_at - a.created_at)),
+        list: async (p: { status?: string; employee_id?: string } = {}) => {
+          const u = emps.find((x) => x.id === me())!;
+          if ((u.role ?? 'employee') === 'employee') throw fail(403, 'Yetkiniz yok');
+          return wait(corrections.filter((c) => c.status === (p.status ?? 'open') && (!p.employee_id || c.employee_id === p.employee_id) && c.employee_id !== me()));
+        },
+        async create(b: NewCorrection) {
+          const eid = me();
+          if (corrections.some((c) => c.employee_id === eid && c.date === b.date && c.status === 'open')) throw fail(409, 'Bu gün için bekleyen bir talebiniz var');
+          const e = emps.find((x) => x.id === eid)!;
+          const c: Correction = {
+            id: id(), employee_id: eid, employee_name: name(eid), department_name: e.department_name, date: b.date, message: b.message,
+            proposed_in: b.proposed_in ?? null, proposed_out: b.proposed_out ?? null, status: 'open', response: null,
+            resolved_by_name: null, resolved_at: null, created_at: nowS(),
+          };
+          corrections.push(c);
+          return wait(c);
+        },
+        async cancel(cid: string) { const c = corrections.find((x) => x.id === cid)!; c.status = 'cancelled'; return wait(c); },
+        async resolve(cid: string, decision: 'done' | 'rejected', response: string) {
+          const c = corrections.find((x) => x.id === cid)!;
+          Object.assign(c, { status: decision, response: response || null, resolved_by_name: name(me()), resolved_at: nowS() });
+          return wait(c);
+        },
       },
       async history(p: { employee_id?: string; from?: string; to?: string } = {}): Promise<Day[]> {
         const eid = p.employee_id ?? me();
         const out: Day[] = [];
-        for (let i = 0; i < 30; i++) { const d = new Date(); d.setDate(d.getDate() - i); out.push(buildDay(eid, iso(d), true)); }
+        if (p.from && p.to) for (let d = p.to; d >= p.from; d = addD(d, -1)) out.push(buildDay(eid, d, true));
+        else for (let i = 0; i < 30; i++) { const d = new Date(); d.setDate(d.getDate() - i); out.push(buildDay(eid, iso(d), true)); }
         return wait(out);
       },
       async daily(date = today): Promise<Daily> {

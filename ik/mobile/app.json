@@ -12,8 +12,9 @@
         "com.apple.developer.networking.wifi-info": true
       },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır.",
-        "ITSAppUsesNonExemptEncryption": false
+        "NSLocationWhenInUseUsageDescription": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumun kayıt anında bir kez okunur.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "İşyerine vardığında girişin, ayrıldığında çıkışın otomatik alınması için konumun yalnızca işyeri bölgesine girip çıktığında bir kez okunur; sürekli takip yapılmaz."
       },
       "buildNumber": "1"
     },
@@ -22,13 +23,13 @@
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
         "ACCESS_WIFI_STATE",
         "POST_NOTIFICATIONS"
       ],
       "predictiveBackGestureEnabled": false,
       "versionCode": 1,
       "blockedPermissions": [
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -37,7 +38,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumunuz yalnızca butona bastığınız anda alınır."
+          "locationWhenInUsePermission": "Giriş-çıkış kaydının işyerinde yapıldığını doğrulamak için konumun kayıt anında bir kez okunur.",
+          "locationAlwaysAndWhenInUsePermission": "İşyerine vardığında girişin, ayrıldığında çıkışın otomatik alınması için konumun yalnızca işyeri bölgesine girip çıktığında bir kez okunur; sürekli takip yapılmaz.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [

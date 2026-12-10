@@ -1,19 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, View } from 'react-native';
-import { api, Day } from '../api';
-import { colors, dayLabel, duration, hhmm } from '../theme';
+import { api, Correction, Day, Me } from '../api';
+import { canFix, CorrectionForm, CORR_STATUS, DayEditor } from '../attendanceFix';
+import { colors, dayLabel, duration, hhmm, todayISO } from '../theme';
 import { Badge, Card, Empty, ErrorText, Header, s } from '../ui';
 import { StatusBadge } from './HomeScreen';
 
 export default function HistoryScreen({
-  onBack, employeeId, title = 'Geçmişim',
-}: { onBack: () => void; employeeId?: string; title?: string }) {
+  me, onBack, employeeId, title = 'Geçmişim', askDate,
+}: { me: Me; onBack: () => void; employeeId?: string; title?: string; askDate?: string }) {
   const [days, setDays] = useState<Day[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const own = !employeeId || employeeId === me.id;
+  const fixable = !!employeeId && canFix(me, employeeId);
+  // Gün → son düzeltme talebi (kendi geçmişimde: benim taleplerim; yönetici görünümünde: çalışanın talepleri)
+  const [reqs, setReqs] = useState<Record<string, Correction>>({});
+  const [asking, setAsking] = useState<string | null>(askDate ?? null);
+  const [editing, setEditing] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.attendance.history({ employee_id: employeeId }).then(setDays).catch((e) => setError(e.message));
-  }, [employeeId]);
+  const load = useCallback(async () => {
+    try {
+      const [d, c] = await Promise.all([
+        api.attendance.history({ employee_id: employeeId }),
+        own ? api.attendance.corrections.mine() : fixable ? api.attendance.corrections.list({ employee_id: employeeId!, status: 'open' }) : Promise.resolve([]),
+      ]);
+      setDays(d);
+      const m: Record<string, Correction> = {};
+      for (const r of [...c].reverse()) if (r.status !== 'cancelled') m[r.date] = r; // en yenisi kalır
+      setReqs(m);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, [employeeId, own, fixable]);
+  useEffect(() => { load(); }, [load]);
+  const today = todayISO();
 
   const total = days?.reduce((a, d) => a + d.worked_seconds, 0) ?? 0;
   const worked = days?.filter((d) => d.first_in).length ?? 0;
@@ -54,19 +74,42 @@ export default function HistoryScreen({
                 {d.missing_out && <Badge text="Çıkış eksik" color={colors.danger} />}
                 {d.flagged > 0 && <Badge text={`${d.flagged} onay bekliyor`} color={colors.warn} />}
               </View>
-              {d.events.some((e) => e.status === 'rejected' || e.source === 'manual') &&
+              {d.events.some((e) => e.status === 'rejected' || e.source === 'manual' || e.auto || e.original_ts) &&
                 d.events.map((e) => (
                   <View key={e.id} style={[s.row, { justifyContent: 'space-between', marginTop: 6 }]}>
                     <Text style={s.sub}>
-                      {e.type === 'in' ? 'Giriş' : 'Çıkış'} {hhmm(e.ts)} {e.source === 'manual' ? '(manuel)' : ''}
+                      {e.type === 'in' ? 'Giriş' : 'Çıkış'} {hhmm(e.ts)}
+                      {e.auto ? ' · otomatik' : ''}{e.source === 'manual' ? ' · yönetici ekledi' : ''}{e.original_ts ? ` · düzeltildi (ilk ${hhmm(e.original_ts)})` : ''}
                     </Text>
                     <StatusBadge status={e.status} />
                   </View>
                 ))}
+              {reqs[d.date] && (
+                <Text style={[s.sub, { marginTop: 6, color: CORR_STATUS[reqs[d.date].status][1] }]}>
+                  {CORR_STATUS[reqs[d.date].status][0]}: {reqs[d.date].message}
+                  {reqs[d.date].response ? `\nYanıt: ${reqs[d.date].response}` : ''}
+                </Text>
+              )}
+              {own && d.date <= today && reqs[d.date]?.status !== 'open' && (d.first_in || d.events.length || d.kind === 'workday' || d.kind === 'half_day') && (
+                <Text style={{ color: colors.primary, fontWeight: '600', marginTop: 8 }} onPress={() => setAsking(d.date)}>
+                  {d.missing_out ? 'Çıkış eksik — düzeltme iste ›' : 'Düzeltme iste ›'}
+                </Text>
+              )}
+              {fixable && d.date <= today && (
+                <Text style={{ color: colors.primary, fontWeight: '600', marginTop: 8 }} onPress={() => setEditing(d.date)}>
+                  Kayıtları düzenle ›
+                </Text>
+              )}
             </Card>
           )}
         />
       )}
+      <CorrectionForm date={asking} onClose={() => setAsking(null)} onSent={() => { setAsking(null); load(); }} />
+      <DayEditor
+        target={editing && employeeId ? { employeeId, name: title, date: editing, correction: reqs[editing]?.status === 'open' ? reqs[editing] : null } : null}
+        onClose={() => setEditing(null)}
+        onChanged={load}
+      />
     </View>
   );
 }

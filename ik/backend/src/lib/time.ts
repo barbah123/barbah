@@ -53,32 +53,27 @@ export interface DaySummary {
   missing_out: boolean;   // geçmiş günde çıkış eksik
 }
 
-// Geçerli (accepted/approved) olayları sırayla eşleştirerek çalışılan süreyi hesaplar.
+// Günün özeti: süre = son çıkış − ilk giriş. Gün içindeki ara çıkışlar (öğle, kısa dışarı çıkış)
+// kayıtta görünür ama süreden düşülmez. Gün çıkışsız biterse "çıkış eksik" işaretlenir; süre o güne kadar
+// alınmış son çıkışa göre hesaplanır (hiç çıkış yoksa 0) ve ertesi güne taşınmaz.
 export function summarizeDay(events: PunchEvent[], dayEnd: number, now: number): DaySummary {
   const sorted = [...events].sort((a, b) => a.ts - b.ts);
-  let worked = 0;
-  let openIn: number | null = null;
-  let firstIn: number | null = null;
+  const firstIn = sorted.find((e) => e.type === 'in')?.ts ?? null;
   let lastOut: number | null = null;
-  for (const e of sorted) {
-    if (e.type === 'in') {
-      if (firstIn === null) firstIn = e.ts;
-      if (openIn === null) openIn = e.ts; // art arda iki giriş: ilki geçerli
-    } else {
-      lastOut = e.ts;
-      if (openIn !== null) {
-        worked += e.ts - openIn;
-        openIn = null;
-      }
-    }
+  if (firstIn !== null) for (const e of sorted) if (e.type === 'out' && e.ts > firstIn) lastOut = e.ts;
+  const lastEv = sorted.at(-1);
+  const inside = firstIn !== null && lastEv?.type === 'in';
+  const ongoing = inside && now < dayEnd;
+  let worked = 0;
+  if (firstIn !== null) {
+    if (ongoing) worked = Math.max(0, now - firstIn);
+    else if (lastOut !== null) worked = lastOut - firstIn;
   }
-  const ongoing = openIn !== null && now < dayEnd;
-  if (ongoing) worked += now - (openIn as number);
   return {
     first_in: firstIn,
     last_out: lastOut,
     worked_seconds: worked,
     open: ongoing,
-    missing_out: openIn !== null && !ongoing,
+    missing_out: inside && !ongoing,
   };
 }

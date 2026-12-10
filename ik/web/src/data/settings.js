@@ -24,6 +24,7 @@ let state = {
     ],
     device_binding: true,
     unverified: 'review',          // review: onaya düşer · reject: reddedilir
+    auto: true,                    // otomatik giriş-çıkış (bölge izleme)
     min_signals: 1,                // kaç doğrulama işaretinden biri yeterli
   },
   notifications: {
@@ -119,7 +120,7 @@ export async function loadSettings() {
       workplaces: wps.map((w) => ({ id: w.id, name: w.name, address: w.address ?? '', radius_m: w.radius_m, lat: w.lat, lng: w.lng,
         allowed_ips: w.allowed_ips, wifi_bssids: w.wifi_bssids, require_device_binding: w.require_device_binding })),
       device_binding: wps.length ? wps.every((w) => w.require_device_binding) : true,
-      unverified: t.unverified_policy },
+      unverified: t.unverified_policy, auto: !!t.auto_attendance_enabled },
     notifications: { ...state.notifications, ...local.notifications,
       morning_enabled: t.morning_reminder_enabled, morning_time: t.morning_reminder_time,
       evening_enabled: t.evening_reminder_enabled, evening_time: t.evening_reminder_time,
@@ -161,7 +162,7 @@ async function saveLive(key, v, old) {
       return;
     }
     case 'attendance': {
-      if (v.unverified !== old.unverified) await tenantPut({ unverified_policy: v.unverified });
+      if (v.unverified !== old.unverified || v.auto !== old.auto) await tenantPut({ unverified_policy: v.unverified, auto_attendance_enabled: v.auto });
       const before = new Map(old.workplaces.map((w) => [w.id, w]));
       const now = new Set(v.workplaces.map((w) => w.id));
       for (const w of v.workplaces) {
@@ -185,7 +186,10 @@ const ACTIONS = {
   'create:employee': ['Çalışan ekledi', 'employee'], 'update:employee': ['Çalışan bilgisini güncelledi', 'employee'],
   'terminate:employee': ['İşten çıkış yaptı', 'employee'], 'invite:employee': ['Aktivasyon kodu üretti', 'employee'],
   'review_approve:attendance': ['Giriş-çıkış kaydını onayladı', 'attendance'], 'review_reject:attendance': ['Giriş-çıkış kaydını reddetti', 'attendance'],
-  'manual_punch:attendance': ['Manuel kayıt ekledi', 'attendance'],
+  'manual_punch:attendance': ['Giriş-çıkış kaydı ekledi', 'attendance'],
+  'attendance_edit:attendance': ['Giriş-çıkış kaydını düzeltti', 'attendance'], 'attendance_remove:attendance': ['Giriş-çıkış kaydını geçersiz saydı', 'attendance'],
+  'correction_request:attendance': ['Düzeltme talebi bıraktı', 'attendance'], 'correction_done:attendance': ['Düzeltme talebini kapattı', 'attendance'],
+  'correction_rejected:attendance': ['Düzeltme talebini reddetti', 'attendance'],
   'timesheet.approve:timesheet': ['Aylık puantajını onayladı', 'attendance'], 'timesheet.dispute:timesheet': ['Aylık puantajına itiraz etti', 'attendance'],
   'timesheet.resolve:timesheet': ['Puantaj itirazını yanıtladı', 'attendance'],
   'leave.request:leave': ['İzin talep etti', 'leave'], 'leave.approve:leave': ['İzni onayladı', 'leave'], 'leave.reject:leave': ['İzni reddetti', 'leave'],
@@ -205,7 +209,7 @@ const ACTIONS = {
 const FIELD_LABELS = {
   name: 'şirket adı', legal_name: 'ticari unvan', tax_office: 'vergi dairesi', tax_no: 'vergi no', workdays: 'çalışma günleri',
   work_start: 'mesai başlangıcı', work_end: 'mesai bitişi', late_tolerance_min: 'geç kalma toleransı', permissions: 'rol yetkileri',
-  morning_reminder_time: 'sabah hatırlatması', evening_reminder_time: 'akşam hatırlatması', unverified_policy: 'doğrulama politikası',
+  morning_reminder_time: 'sabah hatırlatması', evening_reminder_time: 'akşam hatırlatması', unverified_policy: 'doğrulama politikası', auto_attendance_enabled: 'otomatik giriş-çıkış',
   visa_expiry_days: 'vize uyarısı', role: 'rol', title: 'unvan', manager_id: 'yönetici', department_id: 'birim',
 };
 function auditRow(a) {

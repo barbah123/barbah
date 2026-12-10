@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import EmployeeProfile from './pages/EmployeeProfile';
 import Leaves from './pages/Leaves';
+import Corrections from './pages/Corrections';
 import Employees from './pages/Employees';
 import AddEmployee from './pages/AddEmployee';
 import Settings from './pages/settings/Settings';
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="calisanlar/yeni" element={<AddEmployee />} />
         <Route path="calisanlar/:id" element={<EmployeeProfile />} />
         <Route path="izinler" element={<Leaves />} />
+        <Route path="duzeltmeler" element={<Corrections />} />
         <Route path="raporlar" element={<ReportsLayout />}>
           <Route path="giris-cikis" element={<AttendanceReport />} />
           <Route path="calisan" element={<EmployeeReport />} />

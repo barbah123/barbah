@@ -8,6 +8,7 @@ const STATE: Record<DailyRow['state'], [string, string]> = {
   iceride: ['İçeride', colors.in],
   cikti: ['Çıktı', colors.sub],
   gelmedi: ['Gelmedi', colors.danger],
+  izinli: ['İzinli', colors.accentText],
 };
 
 function shift(date: string, n: number) {
@@ -88,7 +89,7 @@ export default function TeamScreen({ onBack, onOpen, canReport = true }: { onBac
             <Card>
               <View style={[s.row, { justifyContent: 'space-between' }]}>
                 <Text style={[s.text, { fontWeight: '700', flex: 1 }]}>{r.first_name} {r.last_name}</Text>
-                <Badge text={STATE[r.state][0]} color={STATE[r.state][1]} />
+                <Badge text={r.state === 'izinli' && r.leave ? r.leave.name : STATE[r.state][0]} color={STATE[r.state][1]} />
               </View>
               <Text style={s.sub}>
                 {r.department_name ?? '—'}  ·  {hhmm(r.first_in)} – {r.open ? '…' : hhmm(r.last_out)}  ·  {duration(r.worked_seconds)}

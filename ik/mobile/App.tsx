@@ -11,6 +11,9 @@ import AuthScreen from './src/screens/AuthScreen';
 import ConsentScreen from './src/screens/ConsentScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
+import CorrectionsScreen from './src/screens/CorrectionsScreen';
+import { stopAutoAttendance } from './src/autoAttendance';
+import { migrateKeychain } from './src/storage';
 import TeamScreen from './src/screens/TeamScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
 import EmployeesScreen, { AddEmployeeScreen } from './src/screens/EmployeesScreen';
@@ -26,7 +29,7 @@ import PersonalInfoScreen from './src/screens/PersonalInfoScreen';
 
 const Stack = createNativeStackNavigator();
 const nav = createNavigationContainerRef<any>();
-const MANAGER_SCREENS = ['Review', 'Team', 'EmployeeDetail', 'LeaveApprovals'];
+const MANAGER_SCREENS = ['Corrections', 'Review', 'Team', 'EmployeeDetail', 'LeaveApprovals'];
 
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -42,6 +45,7 @@ export default function App() {
   }, []);
 
   const clearSession = useCallback(async () => {
+    await stopAutoAttendance();
     await api.auth.logout();
     setMe(null);
   }, []);
@@ -53,7 +57,8 @@ export default function App() {
 
   useEffect(() => {
     setUnauthorizedHandler(clearSession);
-    loadMe();
+    // Otomatik kayıt kilitli telefonda da çalışsın diye anahtarlar yeni erişim sınıfına taşınır
+    migrateKeychain(['ik_token', 'ik_device_uid']).catch(() => {}).finally(loadMe);
   }, [loadMe, clearSession]);
 
   // Oturum açıldıktan ve KVKK onaylandıktan sonra bildirim izni iste ve anahtarı kaydet
@@ -111,12 +116,12 @@ export default function App() {
           ) : (
             <>
               <Stack.Screen name="Home">
-                {({ navigation }) => <HomeScreen me={me} go={(n) => navigation.navigate(n)} onNeedConsent={needConsent} />}
+                {({ navigation }) => <HomeScreen me={me} go={(n, p) => navigation.navigate(n, p)} onNeedConsent={needConsent} />}
               </Stack.Screen>
               <Stack.Screen name="History">
                 {({ navigation, route }) => {
                   const p = route.params as { employeeId?: string; title?: string } | undefined;
-                  return <HistoryScreen onBack={() => navigation.goBack()} employeeId={p?.employeeId} title={p?.title} />;
+                  return <HistoryScreen me={me} onBack={() => navigation.goBack()} employeeId={p?.employeeId} title={p?.title} />;
                 }}
               </Stack.Screen>
               <Stack.Screen name="Team">
@@ -171,6 +176,7 @@ export default function App() {
               <Stack.Screen name="Personal">{({ navigation }) => <PersonalInfoScreen me={me} onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Documents">{({ navigation }) => <MyDocumentsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Workplace">{({ navigation }) => <WorkplaceScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
+              <Stack.Screen name="Corrections">{({ navigation }) => <CorrectionsScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
               <Stack.Screen name="Company">
                 {({ navigation }) => <CompanySettingsScreen me={me} onBack={() => navigation.goBack()} onDeleted={clearSession} />}
               </Stack.Screen>

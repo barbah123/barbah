@@ -10,11 +10,13 @@ Veri sorumlusu: ${company}
 
 1. İşlenen veriler
 • Giriş ve çıkış zamanı (sunucu saati)
-• Kaydı yaptığınız anda: cihazınızın bağlı olduğu Wi-Fi erişim noktasının adı ve donanım adresi (BSSID), internet bağlantısının genel IP adresi, konum bilgisi (yalnızca butona bastığınız an, bir kez)
+• Kayıt anında: cihazınızın bağlı olduğu Wi-Fi erişim noktasının adı ve donanım adresi (BSSID), internet bağlantısının genel IP adresi ve o anki konum bilgisi
 • Uygulamanın cihazınıza atadığı cihaz kimliği, cihaz modeli ve işletim sistemi
 • Bildirim gönderebilmek için bildirim anahtarı
 
-Konumunuz sürekli izlenmez; arka planda konum toplanmaz.
+Otomatik giriş-çıkış: Şirketiniz bu özelliği açtıysa ve telefonunuzda "Her zaman" konum iznini verdiyseniz, telefonunuz yalnızca işyeri bölgesine girdiğinizi ve bölgeden çıktığınızı algılar; bu anlarda giriş veya çıkış kaydı otomatik alınır ve size bildirim gösterilir. Bölge dışındaki konumunuz ve gün içindeki hareketleriniz kaydedilmez, sürekli konum takibi yapılmaz. İzni vermezseniz ya da telefon ayarlarından kapatırsanız kayıtlarınızı butonla yaparsınız.
+
+Kayıtlarınızı kendiniz değiştiremezsiniz; hatalı bir gün için uygulamadan düzeltme talebi bırakırsınız, düzeltmeyi yöneticiniz gerekçesiyle yapar ve bu işlem kayıt altına alınır.
 
 2. İşleme amaçları
 • Çalışma sürelerinin ve puantajın belirlenmesi, ücret ve fazla çalışma hesabı

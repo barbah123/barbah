@@ -50,6 +50,7 @@ export interface TenantSettings {
   morning_reminder_time: string;
   evening_reminder_enabled: boolean;
   evening_reminder_time: string;
+  auto_attendance_enabled: boolean;
   kvkk_version: number;
   kvkk_custom: boolean;
   plan: string;
@@ -84,6 +85,11 @@ export interface AttendanceEvent {
   ts: number;
   status: 'accepted' | 'flagged' | 'approved' | 'rejected';
   source: 'app' | 'manual';
+  /** Bölge izleme ile otomatik alınan kayıt */
+  auto?: boolean;
+  /** Yönetici saati düzelttiyse ilk kaydedilen saat */
+  original_ts?: number | null;
+  edited_at?: number | null;
   reasons: string[];
   reason_labels: string[];
   signals: {
@@ -171,7 +177,19 @@ export interface MonthSheet {
 export interface Today extends Day {
   next_action: 'in' | 'out';
   open_since: number | null;
+  /** Son 7 günde çıkışı eksik kalan ve düzeltme talebi bırakılmamış günler */
+  missing_out_days: string[];
+  auto_attendance: boolean;
 }
+
+export type CorrectionStatus = 'open' | 'done' | 'rejected' | 'cancelled';
+export interface Correction {
+  id: string; employee_id: string; employee_name: string; department_name: string | null;
+  date: string; message: string; proposed_in: string | null; proposed_out: string | null;
+  status: CorrectionStatus; response: string | null; resolved_by_name: string | null; resolved_at: number | null; created_at: number;
+}
+export interface NewCorrection { date: string; message: string; proposed_in?: string; proposed_out?: string }
+export type PunchSkipped = { skipped: true; message: string; disabled?: boolean; resumed?: boolean; unverified?: boolean };
 
 export interface DailyRow {
   id: string;
@@ -187,15 +205,20 @@ export interface DailyRow {
   flagged: number;
   late_minutes: number;
   kind: DayKind;
-  state: 'iceride' | 'cikti' | 'gelmedi';
+  state: 'iceride' | 'cikti' | 'gelmedi' | 'izinli';
+  leave?: DayLeave | null;
 }
+
+export interface Birthday { id: string; first_name: string; last_name: string; title: string | null; day: string; in_days: number }
 
 export interface Daily {
   date: string;
   kind: DayKind | null;
   holiday_name: string | null;
-  totals: { employees: number; present: number; inside: number; absent: number; late: number; flagged: number };
+  totals: { employees: number; present: number; inside: number; absent: number; late: number; flagged: number; leave?: number };
   rows: DailyRow[];
+  /** Bugün ve sonraki 7 günde doğum günü olanlar (ekip kapsamı) */
+  birthdays?: Birthday[];
 }
 
 export interface Employee {
@@ -252,6 +275,8 @@ export interface PunchInput {
   is_mocked?: boolean;
   ssid?: string | null;
   bssid?: string | null;
+  /** 'geofence': arka planda otomatik kayıt */
+  trigger?: 'geofence';
 }
 
 export class ApiError extends Error {
@@ -409,7 +434,22 @@ const realApi = {
     revoke: (id: string) => request(`/devices/${id}/revoke`, { method: 'POST' }),
   },
   attendance: {
-    punch: (body: PunchInput) => request<AttendanceEvent>('/attendance/punch', { method: 'POST', body }),
+    punch: (body: PunchInput) => request<AttendanceEvent | PunchSkipped>('/attendance/punch', { method: 'POST', body }),
+    geofences: () => request<{ enabled: boolean; regions: { id: string; name: string; lat: number; lng: number; radius_m: number }[] }>('/me/geofences'),
+    /** Yönetici: kayıt ekle / saatini düzelt / geçersiz say (gerekçe zorunlu) */
+    manual: (body: { employee_id: string; type: 'in' | 'out'; date: string; time: string; note: string }) =>
+      request<{ id: string }>('/attendance/manual', { method: 'POST', body }),
+    edit: (id: string, body: { time?: string; type?: 'in' | 'out'; note: string }) =>
+      request<AttendanceEvent>(`/attendance/${id}`, { method: 'PATCH', body }),
+    remove: (id: string, note: string) => request<{ ok: true }>(`/attendance/${id}`, { method: 'DELETE', body: { note } }),
+    corrections: {
+      mine: () => request<Correction[]>('/attendance/corrections?mine=1'),
+      list: (p: { status?: string; employee_id?: string } = {}) => request<Correction[]>(`/attendance/corrections${q(p)}`),
+      create: (body: NewCorrection) => request<Correction>('/attendance/corrections', { method: 'POST', body }),
+      cancel: (id: string) => request<Correction>(`/attendance/corrections/${id}/cancel`, { method: 'POST' }),
+      resolve: (id: string, decision: 'done' | 'rejected', response: string) =>
+        request<Correction>(`/attendance/corrections/${id}/resolve`, { method: 'POST', body: { decision, response } }),
+    },
     today: () => request<Today>('/attendance/today'),
     history: (p: { employee_id?: string; from?: string; to?: string } = {}) =>
       request<Day[]>(`/attendance/history${q(p)}`),

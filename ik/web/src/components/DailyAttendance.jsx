@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Face, Tag } from './ui';
+import DayEditor, { EventTags } from './DayEditor';
 import { LIVE } from '../data/api';
 import { fetchDaily, isoDate, reportLink, shiftDate } from '../data/attendance';
 import { matches } from '../data/store';
@@ -37,6 +38,7 @@ export default function DailyAttendance() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
   const [tick, setTick] = useState(0);
+  const [fixing, setFixing] = useState(null); // { id, name }
 
   const load = useCallback(async () => {
     try { setData(await fetchDaily(date)); setErr(''); } catch (x) { setErr(x.message); }
@@ -152,7 +154,8 @@ export default function DailyAttendance() {
                             {r.events.map((e) => (
                               <li key={e.id}>
                                 <b className="tnum">{hhmm(e.ts)}</b>
-                                <span>{e.type === 'in' ? '→ Giriş' : '← Çıkış'}{e.source === 'manual' ? ' (İK manuel)' : ''}</span>
+                                <span>{e.type === 'in' ? '→ Giriş' : '← Çıkış'}</span>
+                                <EventTags e={e} />
                                 {e.status === 'accepted' && <Tag>Doğrulandı</Tag>}
                                 {e.status === 'approved' && <Tag>Onaylandı</Tag>}
                                 {e.status === 'flagged' && <Tag tone="warn">Onay bekliyor{e.reason_labels?.length ? ` · ${e.reason_labels.join(', ')}` : ''}</Tag>}
@@ -161,7 +164,10 @@ export default function DailyAttendance() {
                             ))}
                           </ol>
                         ) : <span className="muted small">Bu gün hareket yok.</span>}
-                        <button type="button" className="linkbtn" onClick={() => nav(`/calisanlar/${r.id}`)}>Profili aç →</button>
+                        <div style={{ display: 'flex', gap: 16 }}>
+                          <button type="button" className="linkbtn" onClick={() => setFixing({ id: r.id, name })}>Kayıtları düzenle</button>
+                          <button type="button" className="linkbtn" onClick={() => nav(`/calisanlar/${r.id}`)}>Profili aç →</button>
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -171,6 +177,7 @@ export default function DailyAttendance() {
           </tbody>
         </table>
       </div>
+      {fixing && <DayEditor employeeId={fixing.id} name={fixing.name} date={date} onClose={() => setFixing(null)} onChanged={load} />}
     </section>
   );
 }

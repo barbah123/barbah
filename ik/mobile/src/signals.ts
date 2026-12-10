@@ -1,5 +1,6 @@
 // Giriş-çıkış anında toplanan doğrulama sinyalleri: cihaz kimliği, Wi-Fi (BSSID), konum.
-// Sürekli konum takibi YOK — konum yalnızca butona basıldığında bir kez okunur.
+// Sürekli konum takibi YOK — konum yalnızca kayıt anında (butona basınca ya da işyeri bölgesine
+// girip çıkınca) bir kez okunur.
 import NetInfo, { NetInfoStateType } from '@react-native-community/netinfo';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
@@ -68,14 +69,16 @@ export async function ensureLocationPermission(): Promise<boolean> {
   return (await Location.requestForegroundPermissionsAsync()).granted;
 }
 
-export async function readLocation(): Promise<LocationFix | null> {
+/** background: arka plan görevinde (bölge girişi/çıkışı) — izin istenmez, kısa sürede yanıt gerekir */
+export async function readLocation(background = false): Promise<LocationFix | null> {
   if (DEMO) return { lat: 40.9904, lng: 29.0289, accuracy_m: 12, is_mocked: false };
-  if (!(await ensureLocationPermission())) return null;
+  if (background ? !(await Location.getForegroundPermissionsAsync()).granted : !(await ensureLocationPermission())) return null;
   try {
-    const pos = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-      new Promise<null>((r) => setTimeout(() => r(null), 10_000)),
+    let pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: background ? Location.Accuracy.Balanced : Location.Accuracy.High }),
+      new Promise<null>((r) => setTimeout(() => r(null), background ? 7_000 : 10_000)),
     ]);
+    if (!pos && background) pos = await Location.getLastKnownPositionAsync({ maxAge: 120_000 });
     if (!pos) return null;
     return {
       lat: pos.coords.latitude,

@@ -87,8 +87,23 @@ test('istanbul gün aralığı ve özet', () => {
     e,
     e + 100
   );
-  assert.equal(sum.worked_seconds, 8 * 3600);
+  // son çıkış − ilk giriş: öğle arası düşülmez
+  assert.equal(sum.worked_seconds, 9 * 3600);
+  assert.equal(sum.first_in, s + 9 * 3600);
+  assert.equal(sum.last_out, s + 18 * 3600);
   assert.equal(sum.missing_out, false);
   const open = summarizeDay([{ type: 'in', ts: s + 9 * 3600 }], e, e + 10);
   assert.equal(open.missing_out, true);
+  assert.equal(open.worked_seconds, 0);
+  // gün içinde: içeride, süre şimdiye kadar
+  const live = summarizeDay([{ type: 'in', ts: s + 9 * 3600 }, { type: 'out', ts: s + 12 * 3600 }, { type: 'in', ts: s + 13 * 3600 }], e, s + 15 * 3600);
+  assert.equal(live.open, true);
+  assert.equal(live.worked_seconds, 6 * 3600);
+  // öğleden döndü, çıkışı unuttu: çıkış eksik, süre son çıkışa kadar
+  const forgot = summarizeDay([{ type: 'in', ts: s + 9 * 3600 }, { type: 'out', ts: s + 12 * 3600 }, { type: 'in', ts: s + 13 * 3600 }], e, e + 10);
+  assert.equal(forgot.missing_out, true);
+  assert.equal(forgot.worked_seconds, 3 * 3600);
+  // ilk girişten önceki çıkış yok sayılır
+  const stray = summarizeDay([{ type: 'out', ts: s + 8 * 3600 }, { type: 'in', ts: s + 9 * 3600 }, { type: 'out', ts: s + 17 * 3600 }], e, e + 10);
+  assert.equal(stray.worked_seconds, 8 * 3600);
 });

@@ -39,6 +39,21 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
     });
   }
 
+  // Otomatik giriş-çıkış için telefonun izleyeceği işyeri bölgeleri (yalnızca merkez ve yarıçap).
+  // Telefon bu bölgelere girip çıktığında kayıt gönderir; arada konum toplanmaz.
+  if (path === '/me/geofences' && request.method === 'GET') {
+    const t = await env.DB.prepare('SELECT auto_attendance_enabled FROM tenants WHERE id = ?').bind(c.tid).first<{ auto_attendance_enabled: number }>();
+    if (!t?.auto_attendance_enabled) return json({ enabled: false, regions: [] });
+    const emp = await env.DB.prepare('SELECT workplace_id FROM employees WHERE id = ?').bind(c.eid).first<{ workplace_id: string | null }>();
+    const { results } = await env.DB.prepare(
+      `SELECT id, name, lat, lng, radius_m FROM workplaces WHERE tenant_id = ? AND lat IS NOT NULL AND lng IS NOT NULL ${emp?.workplace_id ? 'AND id = ?' : ''} LIMIT 20`
+    )
+      .bind(...(emp?.workplace_id ? [c.tid, emp.workplace_id] : [c.tid]))
+      .all<{ id: string; name: string; lat: number; lng: number; radius_m: number }>();
+    // İşletim sistemi bölge olaylarını ~100 m altında güvenilir veremez
+    return json({ enabled: true, regions: results.map((r) => ({ ...r, radius_m: Math.max(r.radius_m, 150) })) });
+  }
+
   // Uygulamanın sunucuya hangi genel IP'den geldiğini gösterir (işyeri IP'si tanımlarken).
   if (path === '/me/network' && request.method === 'GET') {
     return json({ ip: clientIp(request) });

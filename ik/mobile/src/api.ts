@@ -149,7 +149,11 @@ export interface LeaveRequest {
   start_date: string; end_date: string; half_day: number; days: number; note: string | null;
   status: LeaveStatus; decision_note: string | null; decided_by_name: string | null; created_at: number;
   first_name?: string; last_name?: string; title?: string | null; department_name?: string | null; can_decide?: boolean;
+  /** Hastalık raporu eki (yoksa null) */
+  report_id?: string | null; report_name?: string | null; report_type?: string | null; report_size?: number | null;
+  report_institution?: string | null; report_uploaded_at?: number | null;
 }
+export interface SickReportInput { start_date: string; end_date: string; institution?: string; note?: string }
 export interface LeaveBalance {
   hire_date: string | null; birth_date: string | null; service_years: number;
   earned: number; adjustments: number; used: number; pending: number; remaining: number; available: number;
@@ -356,6 +360,13 @@ const q = (params: Record<string, string | undefined>) => {
   return s ? `?${s}` : '';
 };
 
+function formWithFile(file: PickedFile) {
+  const fd = new FormData();
+  if (file.file) fd.append('file', file.file, file.name);
+  else fd.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any);
+  return fd;
+}
+
 const realApi = {
   auth: {
     async login(email: string, password: string) {
@@ -415,6 +426,22 @@ const realApi = {
     list: (status?: LeaveStatus) => request<LeaveRequest[]>(`/leaves${q({ status })}`),
     decide: (id: string, decision: 'approve' | 'reject', note?: string) =>
       request<LeaveRequest>(`/leaves/${id}/decide`, { method: 'POST', body: { decision, note } }),
+    /** Hastalık raporu: yeni "Hastalık (rapor)" izin talebi + dosya */
+    uploadReport: (file: PickedFile, b: SickReportInput) => {
+      const fd = formWithFile(file);
+      fd.append('start_date', b.start_date);
+      fd.append('end_date', b.end_date);
+      if (b.institution) fd.append('institution', b.institution);
+      if (b.note) fd.append('note', b.note);
+      return request<LeaveRequest>('/me/leaves/report', { method: 'POST', body: fd });
+    },
+    /** Var olan izne rapor ekler / değiştirir (sahibi ya da onaylayabilen) */
+    attachReport: (id: string, file: PickedFile, institution?: string) => {
+      const fd = formWithFile(file);
+      if (institution) fd.append('institution', institution);
+      return request<LeaveRequest>(`/leaves/${id}/report`, { method: 'POST', body: fd });
+    },
+    reportLink: (id: string) => request<{ url: string; expires_in: number }>(`/leaves/${id}/report/link`),
   },
   profile: {
     get: (eid?: string) => request<PersonalProfile>(`${prof(eid)}/profile`),

@@ -1,7 +1,8 @@
 // İzinlerim: yıllık izin bakiyesi, yeni izin talebi ve taleplerimin durumu.
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, View } from 'react-native';
-import { api, LeaveRequest, LeaveStatus, MyLeaves } from '../api';
+import { api, LeaveRequest, LeaveStatus, MyLeaves, PickedFile } from '../api';
+import { ReportInfo, ReportPicker } from '../reportFile';
 import { colors, dayLabel, todayISO } from '../theme';
 import { Badge, Button, Card, Chip, Empty, ErrorText, Header, Input, s } from '../ui';
 
@@ -54,7 +55,7 @@ export default function LeavesScreen({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<MyLeaves | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [form, setForm] = useState(false);
+  const [form, setForm] = useState<'leave' | 'sick' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -118,16 +119,24 @@ export default function LeavesScreen({ onBack }: { onBack: () => void }) {
 
         <ErrorText text={error} />
 
-        {form ? (
-          <NewLeaveForm data={data} onCancel={() => setForm(false)} onDone={async () => { setForm(false); await load(); }} />
+        {form === 'leave' ? (
+          <NewLeaveForm data={data} onCancel={() => setForm(null)} onDone={async () => { setForm(null); await load(); }} />
+        ) : form === 'sick' ? (
+          <SickReportForm onCancel={() => setForm(null)} onDone={async () => { setForm(null); await load(); }} />
         ) : (
-          <Button title="+ Yeni izin talebi" onPress={() => setForm(true)} style={{ marginBottom: 16 }} />
+          <View style={{ marginBottom: 16, gap: 10 }}>
+            <Button title="+ Yeni izin talebi" onPress={() => setForm('leave')} />
+            {data.types.some((t) => t.code === 'sick') && (
+              <Button title="🩺 Hastalık raporu yükle" variant="outline" onPress={() => setForm('sick')} />
+            )}
+          </View>
         )}
 
         <Text style={s.h2}>Yaklaşan ve bekleyen</Text>
         {upcoming.length === 0 && <Empty text="Bekleyen ya da yaklaşan izniniz yok" />}
         {upcoming.map((r) => (
           <LeaveCard key={r.id} r={r}>
+            <AttachReport r={r} onDone={load} />
             {(r.status === 'pending' || r.start_date > data.today) && (
               <Button title={r.status === 'pending' ? 'Talebi geri çek' : 'İzni iptal et'} variant="outline" color={colors.danger}
                 loading={busy === r.id} onPress={() => cancel(r)} style={{ marginTop: 10 }} />
@@ -136,7 +145,7 @@ export default function LeavesScreen({ onBack }: { onBack: () => void }) {
         ))}
 
         {past.length > 0 && <Text style={[s.h2, { marginTop: 16 }]}>Geçmiş</Text>}
-        {past.map((r) => <LeaveCard key={r.id} r={r} />)}
+        {past.map((r) => <LeaveCard key={r.id} r={r}><AttachReport r={r} onDone={load} /></LeaveCard>)}
       </ScrollView>
     </View>
   );
@@ -159,6 +168,7 @@ export function LeaveCard({ r, who, children }: { r: LeaveRequest; who?: string;
         </Text>
       )}
       {!r.decision_note && r.decided_by_name && r.status === 'approved' && <Text style={[s.sub, { marginTop: 4 }]}>Onaylayan: {r.decided_by_name}</Text>}
+      <ReportInfo r={r} />
       {children}
     </Card>
   );
@@ -230,6 +240,74 @@ function NewLeaveForm({ data, onCancel, onDone }: { data: MyLeaves; onCancel: ()
       <Button title="Vazgeç" variant="outline" onPress={onCancel} style={{ marginTop: 10 }} />
       <Text style={[s.sub, { marginTop: 10, fontSize: 12 }]}>Talebiniz yöneticinize iletilir; onaylanınca bildirim alırsınız.</Text>
     </Card>
+  );
+}
+
+/** Hastalık raporu: tarih aralığı + kurum + belge → onaya giden "Hastalık (rapor)" izni */
+function SickReportForm({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
+  const first = todayISO();
+  const [from, setFrom] = useState(first);
+  const [to, setTo] = useState(first);
+  const [institution, setInstitution] = useState('');
+  const [note, setNote] = useState('');
+  const [file, setFile] = useState<PickedFile | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!file) return setError('Rapor belgesini ekleyin.');
+    setBusy(true); setError(null);
+    try {
+      await api.leaves.uploadReport(file, { start_date: from, end_date: to, institution: institution.trim() || undefined, note: note.trim() || undefined });
+      onDone();
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <Card style={{ borderColor: colors.primary }}>
+      <Text style={[s.text, { fontWeight: '700', marginBottom: 4 }]}>Hastalık raporu yükle</Text>
+      <Text style={[s.sub, { marginBottom: 12 }]}>Rapordaki istirahat tarihlerini girin; rapor yöneticinizin onayına gider.</Text>
+      <View style={[s.row, { gap: 10, marginBottom: 12 }]}>
+        <DateStep label="İstirahat başlangıcı" value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} />
+        <DateStep label="Bitiş" value={to} min={from} onChange={setTo} />
+      </View>
+      <Input label="Raporu veren kurum (isteğe bağlı)" value={institution} onChangeText={setInstitution} maxLength={120} placeholder="Ör. Devlet hastanesi, aile hekimi" />
+      <Input label="Açıklama (isteğe bağlı)" value={note} onChangeText={setNote} multiline maxLength={500} style={{ minHeight: 50, textAlignVertical: 'top' }} />
+      <ReportPicker value={file} onChange={setFile} onError={setError} />
+      <ErrorText text={error} />
+      <Button title="Raporu gönder" loading={busy} disabled={!file} onPress={submit} />
+      <Button title="Vazgeç" variant="outline" onPress={onCancel} style={{ marginTop: 10 }} />
+      <Text style={[s.sub, { marginTop: 10, fontSize: 12 }]}>Raporunuz sağlık verisidir: şifreli saklanır, yalnızca izni onaylayan yönetici ve İK açabilir; her açılış kayıt altına alınır.</Text>
+    </Card>
+  );
+}
+
+/** Raporu eksik hastalık iznine sonradan belge ekleme */
+function AttachReport({ r, onDone }: { r: LeaveRequest; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState<PickedFile | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canReplace = r.status === 'pending' || (r.status === 'approved' && !r.report_id);
+  if (r.type_code !== 'sick' || !canReplace) return null;
+  if (!open) {
+    return <Button title={r.report_id ? 'Raporu değiştir' : '+ Rapor ekle'} variant="outline" onPress={() => setOpen(true)} style={{ marginTop: 10 }} />;
+  }
+  async function send() {
+    if (!file) return;
+    setBusy(true); setError(null);
+    try { await api.leaves.attachReport(r.id, file); setOpen(false); setFile(null); onDone(); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <View style={{ marginTop: 10 }}>
+      <ReportPicker value={file} onChange={setFile} onError={setError} />
+      <ErrorText text={error} />
+      <View style={[s.row, { gap: 10 }]}>
+        <Button title="Vazgeç" variant="outline" style={{ flex: 1 }} onPress={() => { setOpen(false); setFile(null); }} />
+        <Button title="Yükle" style={{ flex: 1 }} disabled={!file} loading={busy} onPress={send} />
+      </View>
+    </View>
   );
 }
 

@@ -2,7 +2,7 @@
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
 import { matchesQuery } from './text';
 import type {
-  AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, SickReportInput, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
   PunchInput, PunchSkipped, Correction, NewCorrection, Role, TenantSettings, Today, Workplace, PersonalProfile, EducationInput, Education,
 } from './api';
 import { completion, eduSummary, isEmail, isPhone, mask, normIban, SECRET, validIban, validTCKN } from './personal';
@@ -185,7 +185,15 @@ function addLeave(eid: string, code: string, from: string, to: string, status: L
   addLeave('e-can', 'annual', c2, addD(c2, 2), 'pending', { note: 'Memlekete gideceğim' });
   const el = weekday(addD(today, 7));
   addLeave('e-elif', 'excuse', el, el, 'pending', { half_day: 1, days: 0.5, note: 'Öğleden sonra doktor randevusu' });
-  addLeave('e-mert', 'sick', weekday(addD(today, -9)), addD(weekday(addD(today, -9)), 1), 'approved', { note: 'Doktor raporu' });
+  addLeave('e-mert', 'sick', weekday(addD(today, -9)), addD(weekday(addD(today, -9)), 1), 'approved', {
+    note: 'Doktor raporu', report_id: 'rf-1', report_name: 'rapor.pdf', report_type: 'application/pdf', report_size: 184_000,
+    report_institution: 'Aile sağlığı merkezi', report_uploaded_at: nowS() - 9 * 86400,
+  });
+  const sk = addD(today, -1);
+  addLeave('e-elif', 'sick', sk, addD(sk, 1), 'pending', {
+    report_id: 'rf-2', report_name: 'rapor.jpg', report_type: 'image/jpeg', report_size: 912_000,
+    report_institution: 'Devlet hastanesi', report_uploaded_at: nowS() - 3600, created_at: nowS() - 3600,
+  });
 }
 const ageAt = (birth: string | null | undefined, date: string) => {
   if (!birth) return null;
@@ -221,6 +229,10 @@ function leaveOn(eid: string, date: string) {
     && (x.counting === 'calendar' || (dow !== 0 && dow !== 6)));
   return l ? { code: l.type_code, name: l.type_name, paid: !!LEAVE_TYPES.find((t) => t.id === l.type_id)?.paid, half: !!l.half_day } : null;
 }
+const reportOf = (file: PickedFile, institution?: string) => ({
+  report_id: id(), report_name: file.name, report_type: file.mimeType ?? 'application/pdf', report_size: (file.file as any)?.size ?? 250_000,
+  report_institution: institution?.trim() || null, report_uploaded_at: nowS(),
+});
 const publicLeave = ({ counting: _c, uses_balance: _u, ...r }: (typeof leaves)[number]) => r as LeaveRequest;
 function canDecideLeave(eid: string) {
   const r = emps.find((x) => x.id === me())?.role;
@@ -477,6 +489,29 @@ export function createDemoApi() {
         return wait(leaves.filter((x) => visible(x) && (!status || x.status === status))
           .sort((a, b) => a.start_date.localeCompare(b.start_date))
           .map((x) => ({ ...publicLeave(x), can_decide: x.status === 'pending' && canDecideLeave(x.employee_id) })));
+      },
+      async uploadReport(file: PickedFile, b: SickReportInput) {
+        const sick = LEAVE_TYPES.find((x) => x.code === 'sick');
+        if (!sick) throw fail(400, 'Şirketinizde hastalık izni türü kapalı; İK ile görüşün');
+        const v = validateLeave(me(), { type_id: sick.id, start_date: b.start_date, end_date: b.end_date });
+        const r = addLeave(me(), 'sick', v.from, v.to, 'pending', {
+          days: v.days, note: b.note?.trim() || null, created_at: nowS(), ...reportOf(file, b.institution),
+        });
+        return wait(publicLeave(r));
+      },
+      async attachReport(lid: string, file: PickedFile, institution?: string) {
+        const r = leaves.find((x) => x.id === lid);
+        if (!r) throw fail(404, 'İzin talebi bulunamadı');
+        const own = r.employee_id === me();
+        if (!own && !canDecideLeave(r.employee_id)) throw fail(403, 'Bu talebe belge ekleme yetkiniz yok');
+        if (r.status === 'rejected' || r.status === 'cancelled') throw fail(409, 'Sonuçlanmış talebe belge eklenemez');
+        if (own && r.status === 'approved' && r.report_id) throw fail(409, 'Onaylanmış izindeki rapor değiştirilemez; İK ile görüşün');
+        Object.assign(r, reportOf(file, institution ?? r.report_institution ?? undefined));
+        return wait(publicLeave(r));
+      },
+      async reportLink(_lid: string): Promise<{ url: string; expires_in: number }> {
+        await wait(null);
+        throw fail(400, 'Önizlemede dosya açılmaz. Gerçek uygulamada rapor 5 dakika geçerli, yalnızca yetkili kişiye özel bir bağlantıyla açılır.');
       },
       async decide(lid: string, decision: 'approve' | 'reject', note?: string) {
         const r = leaves.find((x) => x.id === lid);

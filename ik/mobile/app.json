@@ -25,7 +25,8 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
         "ACCESS_WIFI_STATE",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "CAMERA"
       ],
       "predictiveBackGestureEnabled": false,
       "versionCode": 1,
@@ -49,6 +50,14 @@
         "expo-notifications",
         {
           "color": "#2b5a82"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Hastalık raporunu ya da belgeyi galeriden seçip yüklemen için fotoğraflarına yalnızca seçtiğin görsel için erişilir.",
+          "cameraPermission": "Hastalık raporunun fotoğrafını çekip yüklemen için kamera yalnızca sen açtığında kullanılır.",
+          "microphonePermission": false
         }
       ],
       "expo-status-bar",

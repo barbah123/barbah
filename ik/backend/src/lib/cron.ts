@@ -7,6 +7,7 @@
 // Onaylı (tam gün) izindeki çalışana sabah/akşam hatırlatması gitmez.
 import { deleteDocs } from './docs.ts';
 import { deleteLeaveFiles } from '../routes/leaveFiles.ts';
+import { deleteArchives } from '../routes/imports.ts';
 import type { Env } from '../index.ts';
 import { loadCalendar } from './timesheet.ts';
 import { sendToTokens } from './push.ts';
@@ -69,8 +70,9 @@ export async function runScheduled(env: Env, now = Math.floor(Date.now() / 1000)
   for (const { id } of dead) {
     await deleteDocs(env, 'tenant_id = ?', id);
     await deleteLeaveFiles(env, 'tenant_id = ?', id);
+    await deleteArchives(env, 'tenant_id = ?', id);
     await env.DB.batch(
-      ['attendance_events', 'attendance_corrections', 'timesheet_signoffs', 'employee_profiles', 'employee_education', 'leave_files', 'leave_requests', 'leave_adjustments', 'leave_types', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
+      ['attendance_events', 'attendance_corrections', 'timesheet_signoffs', 'employee_profiles', 'employee_education', 'import_archives', 'import_map', 'import_runs', 'leave_files', 'leave_requests', 'leave_adjustments', 'leave_types', 'devices', 'invites', 'push_tokens', 'reminder_log', 'consents', 'holidays',
         'deletion_requests', 'audit_log', 'users', 'employees', 'workplaces', 'departments', 'subscriptions']
         .map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE tenant_id = ?`).bind(id))
         .concat(env.DB.prepare('DELETE FROM tenants WHERE id = ?').bind(id))

@@ -193,7 +193,7 @@ export async function reportRoutes(request: Request, env: Env, path: string): Pr
       `SELECT r.id, r.employee_id, r.start_date, r.end_date, r.half_day, r.days, r.status, r.note, r.created_at, r.decided_at, r.decision_note,
               t.id AS type_id, t.code AS type_code, t.name AS type_name, t.paid, t.counting,
               e.first_name, e.last_name, e.title, d.name AS department_name,
-              (de.first_name || ' ' || de.last_name) AS decided_by_name
+              COALESCE(de.first_name || ' ' || de.last_name, r.decided_by_ext) AS decided_by_name
        FROM leave_requests r JOIN leave_types t ON t.id = r.type_id JOIN employees e ON e.id = r.employee_id
        LEFT JOIN departments d ON d.id = e.department_id
        LEFT JOIN users du ON du.id = r.decided_by LEFT JOIN employees de ON de.id = du.employee_id

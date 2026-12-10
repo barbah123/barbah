@@ -60,7 +60,7 @@ export async function balanceFor(env: Env, tid: string, eid: string, today: stri
 
 const REQ_SELECT = `SELECT r.*, t.code AS type_code, t.name AS type_name, t.paid, t.uses_balance,
     e.first_name, e.last_name, e.title, d.name AS department_name,
-    (de.first_name || ' ' || de.last_name) AS decided_by_name,
+    COALESCE(de.first_name || ' ' || de.last_name, r.decided_by_ext) AS decided_by_name,
     f.id AS report_id, f.file_name AS report_name, f.content_type AS report_type, f.size AS report_size,
     f.institution AS report_institution, f.created_at AS report_uploaded_at
   FROM leave_requests r

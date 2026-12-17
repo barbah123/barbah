@@ -149,7 +149,7 @@ export default function KolayImport() {
             <li>Geçmiş izinler Kolay İK'daki durumuyla (onaylı, reddedilen, iptal) gelir; onay bekleyenler yöneticiye bildirim göndermez.</li>
             <li>Kalan yıllık izin Kolay İK'daki gibi olur: aradaki fark "Kolay İK'dan devreden bakiye" düzeltmesi olarak yazılır.</li>
             <li>Maaş geçmişi, zimmet, özel alanlar gibi Rita'da karşılığı olmayan bölümler şifreli arşivlenir; çalışan kartındaki "Kolay İK arşivi" sekmesinden yalnızca İK görür.</li>
-            <li>Çalışanlara davet kodu gönderilmez; hazır olduğunuzda Çalışanlar sayfasından davet edersiniz.</li>
+            <li>Çalışanlara davet kodu gönderilmez; hazır olduğunuzda Çalışanlar → Toplu İşlemler → “Davet bekleyenlere kod üret” ile hepsine birden kod üretirsiniz.</li>
           </ul>
           <label className="check small"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Bu verileri şirketimiz adına aktarmaya yetkiliyim; çalışanlar Rita'nın KVKK aydınlatma metniyle bilgilendirilecek.</label>
           <div className="inline-form" style={{ marginTop: 10 }}>

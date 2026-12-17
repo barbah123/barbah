@@ -189,6 +189,31 @@ async function addEmployeeLive(f) {
   return { employee: findEmployee(r.id), code: r.invite?.code ?? '', share: r.invite?.share_text ?? '' };
 }
 
+/** Aktivasyon (ilk giriş) ya da parola sıfırlama kodu üret. Kişinin önceki kullanılmamış kodu geçersiz olur. */
+export async function createInvite(employee, role) {
+  if (LIVE) {
+    const r = await request(`/employees/${employee.id}/invite`, { method: 'POST', body: role ? { role } : {} });
+    return { code: r.code, share: r.share_text, expiresAt: r.expires_at };
+  }
+  const code = inviteCode();
+  return {
+    code,
+    expiresAt: Math.floor(Date.now() / 1000) + 7 * 86400,
+    share: `Merhaba ${employee.firstName ?? employee.name.split(' ')[0]}, Arita adına Rita uygulamasına davet edildin.\n` +
+      `1) Rita'yı App Store / Google Play'den indir\n2) "Aktivasyon kodum var" seçeneğine dokun\n3) Kodun: ${code} (7 gün geçerli)`,
+  };
+}
+
+/** WhatsApp bağlantısı: Türkiye numaraları 90 ile başlayacak şekilde düzeltilir; numara yoksa kişi seçilerek gönderilir. */
+export function whatsappLink(phone, text) {
+  let d = String(phone ?? '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 10 && d.startsWith('5')) d = '90' + d;
+  else if (d.length === 11 && d.startsWith('05')) d = '9' + d;
+  const t = encodeURIComponent(text);
+  return d.length >= 11 ? `https://wa.me/${d}?text=${t}` : `https://wa.me/?text=${t}`;
+}
+
 /** Çalışan bilgisini güncelle (ör. işe giriş / doğum tarihi): izin hakkı bunlardan hesaplanır. */
 export async function updateEmployee(id, patch) {
   if (LIVE) {

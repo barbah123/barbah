@@ -19,6 +19,26 @@ export function parseWorkplace(r: WorkplaceRow) {
   };
 }
 
+/** İşyerinde doğrulama için en az bir tanım (konum, IP ya da Wi-Fi) var mı */
+export function isConfigured(w: { lat: number | null; lng: number | null; allowed_ips: string[]; wifi_bssids: string[] }) {
+  return (w.lat != null && w.lng != null) || w.allowed_ips.length > 0 || w.wifi_bssids.length > 0;
+}
+
+/**
+ * Çalışanın giriş-çıkışta eşleşeceği işyerleri. Atandığı işyerinde hiç tanım yoksa (ör. dışarıdan
+ * aktarımla adı gelip konum/Wi-Fi girilmemiş) şirketin tanımlı işyerlerine düşülür; yoksa kişi hiçbir
+ * yerde doğrulanamaz ve "işyeri tanımlı değil" görür.
+ */
+export async function workplacesFor(env: Env, tid: string, eid: string) {
+  const emp = await env.DB.prepare('SELECT workplace_id FROM employees WHERE id = ? AND tenant_id = ?').bind(eid, tid).first<{ workplace_id: string | null }>();
+  const { results } = await env.DB.prepare('SELECT * FROM workplaces WHERE tenant_id = ? ORDER BY created_at').bind(tid).all<WorkplaceRow>();
+  const all = results.map(parseWorkplace);
+  const own = all.find((w) => w.id === emp?.workplace_id);
+  if (own && isConfigured(own)) return [own];
+  const configured = all.filter(isConfigured);
+  return configured.length ? configured : all;
+}
+
 function clean(b: Record<string, any>) {
   const ips: string[] = Array.isArray(b.allowed_ips) ? b.allowed_ips.map((s: string) => String(s).trim()).filter(Boolean) : [];
   const bad = ips.filter((s) => !isValidCidr(s));

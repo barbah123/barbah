@@ -17,6 +17,7 @@ export interface KolayLeave {
   decided_by: string | null;
   decided_at: number | null;
   created_at: number | null;
+  status_unknown?: string | null;
 }
 
 export interface KolayPerson {
@@ -196,7 +197,7 @@ export function mapLeaveCode(name: unknown): string {
 }
 export function mapLeaveStatus(v: unknown): KolayLeave['status'] | null {
   if (empty(v)) return 'approved';
-  if (typeof v === 'number') return v === 1 ? 'approved' : v === 2 ? 'rejected' : v === 3 ? 'cancelled' : v === 0 ? 'pending' : null;
+  if (typeof v === 'number' || /^\d+$/.test(String(v))) return null; // sayısal kodların anlamı belgelenmemiş
   if (has(v, 'iptal', 'cancel', 'geri cek', 'withdraw', 'silin', 'delete')) return 'cancelled';
   if (has(v, 'red', 'reject', 'declin', 'deny')) return 'rejected';
   if (has(v, 'bekl', 'pending', 'waiting', 'onay sur', 'in progress', 'inprogress', 'request')) return 'pending';
@@ -268,14 +269,19 @@ function asLeave(x: Raw, typeNames: Map<string, string>, i: number): KolayLeave 
   const start = toDate(find(x, ['startDate', 'beginDate', 'start', 'fromDate', 'from', 'baslangic', 'baslangicTarihi', 'leaveStartDate'], 1));
   const end = toDate(find(x, ['endDate', 'finishDate', 'end', 'toDate', 'to', 'bitis', 'bitisTarihi', 'leaveEndDate'], 1)) ?? start;
   if (!start || !end) return null;
-  const typeId = find(x, ['leaveTypeId', 'typeId'], 1);
-  const typeName = str(find(x, ['leaveTypeName', 'typeName', 'leaveType', 'type', 'izinTuru', 'name', 'title'], 1))
-    ?? (typeId !== undefined ? typeNames.get(String(typeId)) ?? null : null);
+  // Tür: { type: { id, name } } / leaveType nesnesi önce (kayıttaki kişi adı "name" ile karışmasın), sonra düz alanlar
+  const typeObj = [x.type, x.leaveType, x.leaveTypeDto, x.typeInfo].find(isObj);
+  const typeId = typeObj?.id ?? find(x, ['leaveTypeId', 'typeId'], 1);
+  const typeName = str(typeObj ? find(typeObj, ['name', 'title', 'label', 'leaveTypeName'], 0) : undefined)
+    ?? str(find(x, ['leaveTypeName', 'typeName', 'leaveType', 'type', 'izinTuru'], 1))
+    ?? (typeId !== undefined ? typeNames.get(String(typeId)) ?? null : null)
+    ?? str(find(x, ['name', 'title'], 0));
   const days = toNum(find(x, ['usedDays', 'dayCount', 'days', 'totalDays', 'duration', 'amount', 'leaveDays', 'count', 'gun', 'value'], 1));
   if (!typeName && days === null) return null;
   const statusRaw = find(x, ['statusName', 'status', 'state', 'approvalStatus', 'durum'], 1);
-  const status = mapLeaveStatus(statusRaw);
-  if (!status) return null;
+  // Anlaşılamayan durum kaydı düşürmez: onaylı sayılır, ham değer uyarıda gösterilir
+  const status = mapLeaveStatus(statusRaw) ?? 'approved';
+  const status_unknown = mapLeaveStatus(statusRaw) === null ? String(statusRaw) : null;
   const unit = fold(find(x, ['unit', 'durationType', 'amountType'], 1) ?? '');
   const hours = unit.includes('hour') || unit.includes('saat');
   const id = find(x, ['id', 'leaveId', 'requestId', 'uuid'], 0);
@@ -290,7 +296,18 @@ function asLeave(x: Raw, typeNames: Map<string, string>, i: number): KolayLeave 
     decided_by: str(find(x, ['approverName', 'approvedByName', 'approvedBy', 'decidedBy', 'onaylayan'], 1), 120),
     decided_at: toTs(find(x, ['approvedAt', 'approveDate', 'approvalDate', 'decidedAt', 'updatedAt'], 1)),
     created_at: toTs(find(x, ['createdAt', 'requestDate', 'createDate', 'created'], 1)),
+    status_unknown,
   };
+}
+
+const START_KEYS = ['startdate', 'begindate', 'fromdate', 'leavestartdate', 'baslangic', 'baslangictarihi'];
+/** İzin kaydına benzeyen nesneleri toplar: düz dizi, { items } ya da sayfa dizisi ([{ items: [...] }, …]). */
+export function leaveRecords(v: unknown, depth = 3): Raw[] {
+  if (depth < 0 || v === null || v === undefined) return [];
+  if (Array.isArray(v)) return v.flatMap((x) => leaveRecords(x, depth - 1));
+  if (!isObj(v)) return [];
+  if (Object.keys(v).some((k) => START_KEYS.includes(norm(k)))) return [v];
+  return Object.values(v).flatMap((x) => (Array.isArray(x) || isObj(x) ? leaveRecords(x, depth - 1) : []));
 }
 
 /** Kolay İK'daki "kalan yıllık izin". leave-days yanıtı dizi (tür başına) ya da tek nesne olabilir. */
@@ -395,14 +412,17 @@ export function normalizePerson(p: Raw): KolayPerson {
   for (const t of listOf(p.leaveTypes)) { const id = t.id ?? t.leaveTypeId; const n = find(t, ['name', 'title', 'leaveTypeName'], 0); if (!empty(id) && n) typeNames.set(String(id), String(n)); }
   const leaves: KolayLeave[] = [];
   const seen = new Set<string>();
-  const candidates = [...listOf(p.transactions), ...(isObj(p.transactions) ? Object.values(p.transactions).flatMap((v) => listOf(v)) : [])];
+  // İzin kayıtları: v1/person/leave-days (leaveDays), işlem geçmişi (transactions) ya da leaves alanı
+  const candidates = [...leaveRecords(p.leaveDays), ...leaveRecords(p.leaves), ...leaveRecords(p.leaveRequests), ...leaveRecords(p.transactions)];
+  const unknownStatus = new Set<string>();
   candidates.forEach((x, i) => {
-    const kind = find(x, ['transactionType', 'type', 'module', 'kind', 'category'], 0);
+    const kind = find(x, ['transactionType', 'module', 'kind', 'category'], 0);
     if (kind && /salary|maas|asset|zimmet|expense|masraf|overtime|mesai/i.test(fold(kind))) return;
     const l = asLeave(x, typeNames, i);
-    if (l && !seen.has(l.ext_id)) { seen.add(l.ext_id); leaves.push(l); }
+    if (l && !seen.has(l.ext_id)) { seen.add(l.ext_id); leaves.push(l); if (l.status_unknown) unknownStatus.add(l.status_unknown); }
   });
-  const annual_remaining = annualRemaining(p.leaveDays, typeNames);
+  if (unknownStatus.size) warnings.push(`İzin durumu anlaşılamadı (${[...unknownStatus].slice(0, 5).join(', ')}): onaylı sayıldı`);
+  const annual_remaining = annualRemaining(p.leaveBalances ?? p.leaveBalance ?? p.balances ?? p.leaveDays, typeNames);
   if (annual_remaining === null && hire) warnings.push('Kalan yıllık izin bulunamadı: bakiye Rita’nın yasal hesabıyla başlar');
 
   const archived = (['salary', 'assets', 'custom', 'social', 'files', 'managed', 'subs', 'leaveYears'] as const)

@@ -28,13 +28,24 @@ if (native) {
 export async function autoPunch(type: 'in' | 'out'): Promise<void> {
   try {
     if (!(await api.auth.hasSession())) return;
-    const [loc, w, device_uid] = await Promise.all([readLocation(true), readWifi(), getDeviceUid()]);
-    const r = await api.attendance.punch({
-      type, trigger: 'geofence', device_uid, ssid: w.ssid, bssid: w.bssid, ...(loc ?? {}),
-    });
+    // Önce konum (en fazla birkaç saniye), sonra Wi-Fi: binaya girerken telefon şirket ağına bu sürede bağlanır.
+    const loc = await readLocation(true);
+    const [w, device_uid] = await Promise.all([readWifi(), getDeviceUid()]);
+    const body = { type, trigger: 'geofence' as const, device_uid, ssid: w.ssid, bssid: w.bssid, ...(loc ?? {}) };
+    let r;
+    try {
+      r = await api.attendance.punch(body);
+    } catch (e: any) {
+      // Ağ değişimi (hücreselden Wi-Fi'ya geçiş) sırasında istek düşebilir: kısa bekleyip bir kez daha dene
+      if (e?.status !== 0) throw e;
+      await new Promise((res) => setTimeout(res, 3000));
+      r = await api.attendance.punch(body);
+    }
     if ('skipped' in r && r.skipped) {
       if (r.disabled) await stopAutoAttendance();
-      return; // beklenen durum (zaten içeride, kısa süre önce kayıt vb.) — bildirim yok
+      else if (r.unverified) await notify(type === 'in' ? 'Giriş otomatik alınamadı' : 'Çıkış otomatik alınamadı', 'Konum / şirket ağı doğrulanamadı. Uygulamayı açıp butonla kaydedin.');
+      else if (r.resumed) await notify('Tekrar hoş geldin', 'Kısa çıkış yok sayıldı, günün devam ediyor.');
+      return; // diğerleri beklenen durum (zaten içeride, kısa süre önce kayıt vb.) — bildirim yok
     }
     const ev = r as Exclude<typeof r, { skipped: true }>;
     const what = type === 'in' ? 'Girişin' : 'Çıkışın';
@@ -46,7 +57,11 @@ export async function autoPunch(type: 'in' | 'out'): Promise<void> {
     );
   } catch (e: any) {
     if (e?.status === 428) await notify('Giriş-çıkış alınamadı', 'Uygulamayı açıp aydınlatma metnini onaylayın.');
-    // Ağ yoksa ya da başka bir hata varsa sessiz kalınır; uygulama açılınca durum görünür.
+    else if (e?.status !== 401) {
+      // Sessiz kalmak yerine haber ver: kullanıcı kaydın alınmadığını ancak böyle anlar
+      await notify(type === 'in' ? 'Giriş otomatik alınamadı' : 'Çıkış otomatik alınamadı',
+        e?.status === 0 ? 'İnternet bağlantısı yoktu. Uygulamayı açıp butonla kaydedin.' : 'Uygulamayı açıp butonla kaydedin.');
+    }
   }
 }
 

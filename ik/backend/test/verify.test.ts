@@ -107,3 +107,13 @@ test('istanbul gün aralığı ve özet', () => {
   const stray = summarizeDay([{ type: 'out', ts: s + 8 * 3600 }, { type: 'in', ts: s + 9 * 3600 }, { type: 'out', ts: s + 17 * 3600 }], e, e + 10);
   assert.equal(stray.worked_seconds, 8 * 3600);
 });
+
+test('otomatik giriş: bölge sınırında, düşük doğrulukla okunan konum kabul edilir', () => {
+  const wp = { id: 'w', lat: 41, lng: 29, radius_m: 150, allowed_ips: [], wifi_bssids: [], require_device_binding: false };
+  // ~250 m uzakta, doğruluk 120 m
+  const ctx = { ip: null, bssid: null, lat: 41.00225, lng: 29, accuracy_m: 120, is_mocked: false, device_status: 'none' as const };
+  assert.equal(evaluateCheck(wp, ctx).status, 'flagged');
+  assert.equal(evaluateCheck(wp, { ...ctx, geofence_enter: true }).status, 'accepted');
+  // 2 km uzakta: otomatik girişte de doğrulanmaz
+  assert.equal(evaluateCheck(wp, { ...ctx, lat: 41.018, geofence_enter: true }).status, 'flagged');
+});

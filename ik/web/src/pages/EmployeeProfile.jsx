@@ -8,6 +8,8 @@ import { defaultMonth } from '../data/timesheet';
 import PersonalInfo from '../components/PersonalInfo';
 import ImportArchive from '../components/ImportArchive';
 import { LIVE, useAuth } from '../data/api';
+import { InviteDialog, canInvite } from '../components/Invite';
+import { useState } from 'react';
 
 // Sekme ve ay adreste tutulur: rapordan veya bildirimden doğrudan "Giriş-Çıkış · Kasım" açılabilir
 const TABS = [
@@ -22,6 +24,7 @@ export default function EmployeeProfile() {
   // Kolay İK arşivi (maaş geçmişi vb.) yalnızca İK'ya görünür
   const tabs = TABS.concat(!LIVE || me?.role === 'admin' || me?.role === 'hr' ? [['arsiv', 'Kolay İK arşivi']] : []);
   const e = findEmployee(id);
+  const [inv, setInv] = useState(false);
   const [params, setParams] = useSearchParams();
   const tab = tabs.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'kisisel';
   const month = /^\d{4}-\d{2}$/.test(params.get('ay') ?? '') ? params.get('ay') : defaultMonth();
@@ -47,9 +50,15 @@ export default function EmployeeProfile() {
           <div className="muted small" style={{ marginTop: 2 }}>{[e.sicil !== '—' && `Sicil ${e.sicil}`, `Yöneticisi: ${e.manager}`].filter(Boolean).join(' · ')}</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button>Mesaj</Button><Button>Düzenle</Button><Button primary>İşlem ▾</Button>
+          {e.status !== 'passive' && (!LIVE || canInvite(me)) && (
+            <Button primary={e.status === 'invited'} onClick={() => setInv(true)}>
+              {e.status === 'invited' ? 'Davet kodu gönder' : 'Parola sıfırlama kodu'}
+            </Button>
+          )}
+          <Button>Mesaj</Button><Button>Düzenle</Button><Button primary={e.status !== 'invited'}>İşlem ▾</Button>
         </div>
       </header>
+      {inv && <InviteDialog employee={e} onClose={() => setInv(false)} />}
 
       <div className="tabs no-print" role="tablist">
         {tabs.map(([k, t]) => (

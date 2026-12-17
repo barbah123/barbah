@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Face, Tag } from '../components/ui';
 import { roleLabels } from '../data/mock';
+import { BulkInvite, canInvite } from '../components/Invite';
+import { LIVE, useAuth } from '../data/api';
 import { addEmployee, departmentNames, formatDate, matches, useEmployees } from '../data/store';
 
 const VIEWS = [
@@ -19,6 +21,8 @@ export default function Employees() {
   const [view, setView] = useState(() => { try { return localStorage.getItem('rita.empView') || 'grid'; } catch { return 'grid'; } });
   const [menu, setMenu] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [bulkInv, setBulkInv] = useState(false);
+  const { me } = useAuth();
   const [toast, setToast] = useState('');
   useEffect(() => { try { localStorage.setItem('rita.empView', view); } catch {} }, [view]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
@@ -51,6 +55,7 @@ export default function Employees() {
             {menu && (
               <div className="menu" role="menu" onMouseLeave={() => setMenu(false)}>
                 <button role="menuitem" onClick={() => { setMenu(false); setBulk(true); }}>Excel'den toplu çalışan ekle</button>
+                {(!LIVE || canInvite(me)) && <button role="menuitem" onClick={() => { setMenu(false); setBulkInv(true); }}>Davet bekleyenlere kod üret ({count('invited')})</button>}
                 <button role="menuitem" onClick={copyList}>Görünen listeyi kopyala (Excel için)</button>
               </div>
             )}
@@ -135,6 +140,7 @@ export default function Employees() {
       )}
 
       {bulk && <BulkAdd onClose={() => setBulk(false)} onDone={(n) => { setBulk(false); setStatus('invited'); setToast(`${n} çalışan eklendi, davet kodları oluşturuldu.`); }} />}
+      {bulkInv && <BulkInvite people={all.filter((e) => e.status === 'invited' && (!dept || e.department === dept)).sort((a, b) => a.name.localeCompare(b.name, 'tr'))} onClose={() => setBulkInv(false)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </>
   );

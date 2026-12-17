@@ -7,7 +7,7 @@ import { approversOf, notifyEmployees } from '../lib/push.ts';
 import { addDays, dayRange, isDate, localDate } from '../lib/time.ts';
 import { buildDay, loadCalendar } from '../lib/timesheet.ts';
 import { pickWorkplace, REASON_LABELS, type DeviceStatus, type Reason, type WorkplaceRule } from '../lib/verify.ts';
-import { parseWorkplace } from './workplaces.ts';
+import { workplacesFor } from './workplaces.ts';
 
 const MIN_PUNCH_INTERVAL_S = 60;
 const VALID = `status IN ('accepted','approved')`;
@@ -179,13 +179,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       deviceStatus = dev?.status ?? 'none';
     }
 
-    const emp = await env.DB.prepare('SELECT workplace_id FROM employees WHERE id = ?').bind(c.eid).first<{ workplace_id: string | null }>();
-    const { results: wpRows } = await env.DB.prepare(
-      emp?.workplace_id ? 'SELECT * FROM workplaces WHERE id = ? AND tenant_id = ?' : 'SELECT * FROM workplaces WHERE tenant_id = ?'
-    )
-      .bind(...(emp?.workplace_id ? [emp.workplace_id, c.tid] : [c.tid]))
-      .all<any>();
-    const wps: WorkplaceRule[] = wpRows.map(parseWorkplace);
+    const wps: WorkplaceRule[] = await workplacesFor(env, c.tid, c.eid);
 
     const sig = {
       ip: clientIp(request),

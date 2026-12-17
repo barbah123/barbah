@@ -7,6 +7,7 @@ import { defaultKvkkText } from '../lib/kvkk.ts';
 import { generateSalt, hashPassword, timingSafeEqual, validatePassword } from '../lib/password.ts';
 import { notifyEmployees } from '../lib/push.ts';
 import { hasConsent } from './attendance.ts';
+import { workplacesFor } from './workplaces.ts';
 
 export async function meRoutes(request: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const c = await authenticate(request, env);
@@ -44,12 +45,10 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
   if (path === '/me/geofences' && request.method === 'GET') {
     const t = await env.DB.prepare('SELECT auto_attendance_enabled FROM tenants WHERE id = ?').bind(c.tid).first<{ auto_attendance_enabled: number }>();
     if (!t?.auto_attendance_enabled) return json({ enabled: false, regions: [] });
-    const emp = await env.DB.prepare('SELECT workplace_id FROM employees WHERE id = ?').bind(c.eid).first<{ workplace_id: string | null }>();
-    const { results } = await env.DB.prepare(
-      `SELECT id, name, lat, lng, radius_m FROM workplaces WHERE tenant_id = ? AND lat IS NOT NULL AND lng IS NOT NULL ${emp?.workplace_id ? 'AND id = ?' : ''} LIMIT 20`
-    )
-      .bind(...(emp?.workplace_id ? [c.tid, emp.workplace_id] : [c.tid]))
-      .all<{ id: string; name: string; lat: number; lng: number; radius_m: number }>();
+    const results = (await workplacesFor(env, c.tid, c.eid))
+      .filter((w) => w.lat != null && w.lng != null)
+      .slice(0, 20)
+      .map((w) => ({ id: w.id, name: w.name, lat: w.lat as number, lng: w.lng as number, radius_m: w.radius_m }));
     // İşletim sistemi bölge olaylarını ~100 m altında güvenilir veremez
     return json({ enabled: true, regions: results.map((r) => ({ ...r, radius_m: Math.max(r.radius_m, 150) })) });
   }

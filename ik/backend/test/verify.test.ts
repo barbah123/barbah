@@ -117,3 +117,12 @@ test('otomatik giriş: bölge sınırında, düşük doğrulukla okunan konum ka
   // 2 km uzakta: otomatik girişte de doğrulanmaz
   assert.equal(evaluateCheck(wp, { ...ctx, lat: 41.018, geofence_enter: true }).status, 'flagged');
 });
+
+test('işyeri tanımı: konum, IP ya da Wi-Fi yoksa tanımsız sayılır', async () => {
+  const { isConfigured } = await import('../src/routes/workplaces.ts');
+  const base = { lat: null, lng: null, allowed_ips: [] as string[], wifi_bssids: [] as string[] };
+  assert.equal(isConfigured(base), false);
+  assert.equal(isConfigured({ ...base, lat: 41, lng: 29 }), true);
+  assert.equal(isConfigured({ ...base, wifi_bssids: ['aa:bb:cc:dd:ee:ff'] }), true);
+  assert.equal(isConfigured({ ...base, allowed_ips: ['85.105.1.20'] }), true);
+});

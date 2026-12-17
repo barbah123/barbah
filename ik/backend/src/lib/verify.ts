@@ -30,6 +30,8 @@ export interface CheckContext {
   accuracy_m: number | null;
   is_mocked: boolean;
   device_status: DeviceStatus;
+  /** Telefonun bölge izleme servisi işyeri bölgesine girişi bildirdi (otomatik giriş). */
+  geofence_enter?: boolean;
 }
 
 export interface Signals {
@@ -56,6 +58,10 @@ export interface Decision {
 export const MAX_USABLE_ACCURACY_M = 200;
 // Yarıçapa eklenecek en fazla tolerans (doğruluk payı).
 export const MAX_ACCURACY_SLACK_M = 50;
+// Otomatik girişte telefon işletim sistemi bölgeye girişi zaten tespit etmiştir; o an okunan konum bölge sınırına
+// yakın ve binaya girerken doğruluğu düşüktür. Bu yüzden ek pay verilir ve daha kaba doğruluk kabul edilir.
+export const GEOFENCE_ENTER_SLACK_M = 150;
+export const GEOFENCE_MAX_ACCURACY_M = 500;
 
 export function evaluateCheck(wp: WorkplaceRule | null, ctx: CheckContext): Decision {
   const signals: Signals = {
@@ -79,8 +85,9 @@ export function evaluateCheck(wp: WorkplaceRule | null, ctx: CheckContext): Deci
   if (ctx.lat != null && ctx.lng != null && wp.lat != null && wp.lng != null) {
     const d = distanceMeters(ctx.lat, ctx.lng, wp.lat, wp.lng);
     const acc = ctx.accuracy_m;
-    const usable = acc == null || acc <= MAX_USABLE_ACCURACY_M;
-    const slack = Math.min(acc ?? 0, MAX_ACCURACY_SLACK_M);
+    const enter = !!ctx.geofence_enter;
+    const usable = acc == null || acc <= (enter ? GEOFENCE_MAX_ACCURACY_M : MAX_USABLE_ACCURACY_M);
+    const slack = enter ? Math.min(acc ?? 0, GEOFENCE_MAX_ACCURACY_M) + GEOFENCE_ENTER_SLACK_M : Math.min(acc ?? 0, MAX_ACCURACY_SLACK_M);
     signals.gps = { distance_m: Math.round(d), accuracy_m: acc, within: usable && d <= wp.radius_m + slack };
   }
 

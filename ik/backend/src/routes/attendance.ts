@@ -195,6 +195,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       accuracy_m: num(b.accuracy_m),
       is_mocked: b.is_mocked === true,
       device_status: deviceStatus,
+      geofence_enter: auto && type === 'in',
     };
     const { wp, decision } = pickWorkplace(wps, sig);
     // Otomatik çıkış işyeri bölgesinden ayrılınca alınır: konumun işyeri dışında olması beklenen durumdur.

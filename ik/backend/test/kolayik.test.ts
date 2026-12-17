@@ -86,3 +86,34 @@ test('yardımcılar', () => {
   assert.equal(annualRemaining({ annual: { remaining: 7 } }, new Map()), 7);
   assert.equal(personsOf({ persons: [{ id: 1 }] }).length, 1);
 });
+
+test('leave-days kayıtları: düz dizi, { items } ve sayfa dizisi', () => {
+  const rec = (id: number, extra = {}) => ({
+    id, person: { id: 'p-5', name: 'Kişi Adı' }, startDate: '2025-06-02', endDate: '2025-06-04', usedDays: 3,
+    type: { id: 77, name: 'Yıllık İzin' }, status: { id: 2, name: 'Onaylandı' }, ...extra,
+  });
+  const base = { id: 'p-5', general: { firstName: 'Can', lastName: 'Er', employmentStartDate: '2020-01-01' } };
+  const flat = normalizePerson({ ...base, leaveDays: [rec(1), rec(2, { startDate: '2025-07-01', endDate: '2025-07-01', usedDays: 1, type: { id: 9, name: 'Fazla Mesai İzni' } })] });
+  assert.equal(flat.leaves.length, 2);
+  assert.deepEqual([flat.leaves[0].type_name, flat.leaves[0].code, flat.leaves[0].days, flat.leaves[0].status], ['Yıllık İzin', 'annual', 3, 'approved']);
+  assert.equal(flat.leaves[1].type_name, 'Fazla Mesai İzni');
+  const items = normalizePerson({ ...base, leaveDays: { items: [rec(1)], total: 1 } });
+  assert.equal(items.leaves.length, 1);
+  const pages = normalizePerson({ ...base, leaveDays: [{ items: [rec(1)], page: 1 }, { items: [rec(2, { startDate: '2025-08-01', endDate: '2025-08-01' })], page: 2 }] });
+  assert.equal(pages.leaves.length, 2);
+  // aynı kayıt transactions'ta da varsa bir kez sayılır
+  assert.equal(normalizePerson({ ...base, leaveDays: [rec(1)], transactions: [rec(1)] }).leaves.length, 1);
+  // anlaşılamayan durum düşürülmez, uyarı verir
+  const odd = normalizePerson({ ...base, leaveDays: [rec(3, { status: 4 })] });
+  assert.equal(odd.leaves[0].status, 'approved');
+  assert.ok(odd.warnings.some((w) => w.includes('İzin durumu anlaşılamadı (4)')));
+  assert.equal(normalizePerson({ ...base, leaveDays: [rec(4, { status: 'REJECTED' })] }).leaves[0].status, 'rejected');
+});
+
+test('bakiye ayrı alanda (leaveBalances), kayıtlar leaveDays içinde', () => {
+  const p = normalizePerson({ id: 'p-6', general: { firstName: 'Su', lastName: 'Ak', employmentStartDate: '2020-01-01' },
+    leaveDays: [{ id: 1, startDate: '2025-01-06', endDate: '2025-01-06', usedDays: 1, type: { name: 'Yıllık İzin' }, status: 'Onaylandı' }],
+    leaveBalances: [{ leaveTypeName: 'Yıllık İzin', remainingDays: 11 }] });
+  assert.equal(p.leaves.length, 1);
+  assert.equal(p.annual_remaining, 11);
+});

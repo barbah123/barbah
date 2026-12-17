@@ -7,6 +7,7 @@ import { defaultKvkkText } from '../lib/kvkk.ts';
 import { generateSalt, hashPassword, timingSafeEqual, validatePassword } from '../lib/password.ts';
 import { notifyEmployees } from '../lib/push.ts';
 import { hasConsent } from './attendance.ts';
+import { emailEnabled } from '../lib/email.ts';
 
 export async function meRoutes(request: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const c = await authenticate(request, env);
@@ -36,6 +37,7 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
       is_platform_admin: platformAdmins.includes(c.email.toLowerCase()),
       // Uygulama menülerini buna göre açar/gizler: review, devices, report, employees, visa, settings
       permissions: allowedActions(c),
+      features: { email: emailEnabled(env) },
     });
   }
 

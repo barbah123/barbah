@@ -16,6 +16,8 @@ export function InviteCard({ invite }: { invite: Invite }) {
       <Text style={[s.sub, { textAlign: 'center', marginBottom: 12 }]}>
         {new Date(invite.expires_at * 1000).toLocaleDateString('tr-TR')} tarihine kadar geçerli · tek kullanımlık
       </Text>
+      {invite.emailed_to ? <Text style={{ color: colors.in, textAlign: 'center', marginBottom: 12 }}>✓ {invite.emailed_to} adresine e-postayla gönderildi</Text>
+        : invite.email_error ? <Text style={{ color: colors.danger, textAlign: 'center', marginBottom: 12 }}>E-posta gönderilemedi: {invite.email_error}</Text> : null}
       <Button title="WhatsApp / SMS ile gönder" onPress={() => Share.share({ message: invite.share_text })} />
     </Card>
   );
@@ -82,11 +84,20 @@ export default function EmployeeDetailScreen({ id, me, onBack, onHistory, initia
         {active && canEdit && (
           <>
             {invite ? <InviteCard invite={invite} /> : (
-              <Button
-                title={e.login_email ? 'Parola sıfırlama kodu üret' : 'Aktivasyon kodu üret'} loading={busy === 'inv'}
-                onPress={() => run('inv', async () => setInvite(await api.employees.invite(id, e.role ?? undefined)))}
-                style={{ marginBottom: 12 }}
-              />
+              <>
+                <Button
+                  title={e.login_email ? 'Parola sıfırlama kodu üret' : 'Aktivasyon kodu üret'} loading={busy === 'inv'}
+                  onPress={() => run('inv', async () => setInvite(await api.employees.invite(id, e.role ?? undefined)))}
+                  style={{ marginBottom: 12 }}
+                />
+                {me.features?.email && !!(e.login_email || e.email) && (
+                  <Button
+                    title={`Kodu e-postayla gönder (${e.login_email || e.email})`} variant="outline" loading={busy === 'invmail'}
+                    onPress={() => run('invmail', async () => setInvite(await api.employees.invite(id, e.role ?? undefined, true)))}
+                    style={{ marginBottom: 12 }}
+                  />
+                )}
+              </>
             )}
 
             {e.login_email && isHR && (

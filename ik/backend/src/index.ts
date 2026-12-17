@@ -30,6 +30,8 @@ export interface Env {
   SUPPORT_EMAIL?: string;
   DOCS?: R2Bucket;                  // çalışan belgeleri (R2)
   DOCS_KEY?: string;                // belge şifreleme ana anahtarı (secret)
+  EMAIL?: import('./lib/email.ts').EmailBinding; // Cloudflare Email Service ([[send_email]])
+  EMAIL_FROM?: string;              // gönderen adres, ör. rita@aritaturk.com
 }
 
 type Handler = (request: Request, env: Env, path: string, ctx: ExecutionContext) => Promise<Response>;

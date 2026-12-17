@@ -27,6 +27,8 @@ export interface Me {
   is_platform_admin: boolean;
   /** Şirketin Ayarlar → Roller ve yetkiler seçimine göre bu kullanıcının yapabildikleri */
   permissions?: Action[];
+  /** Sunucuda açık özellikler (ör. e-posta gönderimi kurulu mu) */
+  features?: { email?: boolean };
 }
 
 export type Action = 'review' | 'devices' | 'report' | 'employees' | 'visa' | 'settings' | 'leaves';
@@ -66,6 +68,9 @@ export interface Invite {
   code: string;
   expires_at: number;
   share_text: string;
+  /** send_email istendiyse: gönderilen adres ya da gönderilemedi nedeni */
+  emailed_to?: string;
+  email_error?: string;
 }
 
 export interface EmployeeDetail extends Employee {
@@ -507,7 +512,8 @@ const realApi = {
       request<{ id: string; invite: Invite | null }>('/employees', { method: 'POST', body }),
     get: (id: string) => request<EmployeeDetail>(`/employees/${id}`),
     update: (id: string, body: Record<string, unknown>) => request(`/employees/${id}`, { method: 'PUT', body }),
-    invite: (id: string, role?: Role) => request<Invite>(`/employees/${id}/invite`, { method: 'POST', body: role ? { role } : {} }),
+    invite: (id: string, role?: Role, sendEmail = false) =>
+      request<Invite>(`/employees/${id}/invite`, { method: 'POST', body: { ...(role ? { role } : {}), ...(sendEmail ? { send_email: true } : {}) } }),
     terminate: (id: string, date: string, reason: string) =>
       request(`/employees/${id}/terminate`, { method: 'POST', body: { date, reason } }),
   },

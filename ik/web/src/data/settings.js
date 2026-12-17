@@ -184,7 +184,7 @@ async function saveLive(key, v, old) {
 // Denetim kaydı: sunucudaki işlem kodlarını okunur metne çevir
 const ACTIONS = {
   'create:employee': ['Çalışan ekledi', 'employee'], 'update:employee': ['Çalışan bilgisini güncelledi', 'employee'],
-  'terminate:employee': ['İşten çıkış yaptı', 'employee'], 'invite:employee': ['Aktivasyon kodu üretti', 'employee'],
+  'terminate:employee': ['İşten çıkış yaptı', 'employee'], 'invite:employee': ['Aktivasyon kodu üretti', 'employee'], 'invite_email:employee': ['Aktivasyon kodunu e-postayla gönderdi', 'employee'],
   'review_approve:attendance': ['Giriş-çıkış kaydını onayladı', 'attendance'], 'review_reject:attendance': ['Giriş-çıkış kaydını reddetti', 'attendance'],
   'manual_punch:attendance': ['Giriş-çıkış kaydı ekledi', 'attendance'],
   'attendance_edit:attendance': ['Giriş-çıkış kaydını düzeltti', 'attendance'], 'attendance_remove:attendance': ['Giriş-çıkış kaydını geçersiz saydı', 'attendance'],

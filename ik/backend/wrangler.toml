@@ -26,10 +26,3 @@ crons = ["*/5 * * * *"]
 APP_NAME = "Rita"
 LEGAL_ENTITY = ""
 SUPPORT_EMAIL = ""
-# Davet / bildirim e-postalarının gönderen adresi (alan adı Cloudflare Email Service'te doğrulanmış olmalı)
-EMAIL_FROM = "rita@aritaturk.com"
-
-# E-posta gönderimi (Cloudflare Email Service, Workers Paid). aritaturk.com Cloudflare panelinde
-# Email Service > Sending'e eklenip doğrulandıktan sonra aşağıdaki satırların başındaki # kaldırılır.
-# [[send_email]]
-# name = "EMAIL"

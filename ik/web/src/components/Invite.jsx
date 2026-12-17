@@ -1,21 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Button } from './ui';
-import { LIVE, useAuth } from '../data/api';
+import { useAuth } from '../data/api';
 import { createInvite, whatsappLink } from '../data/store';
 
 const isHR = (me) => me?.role === 'admin' || me?.role === 'hr';
 /** Kod üretirken gönderilecek rol: yalnızca İK kişinin mevcut rolünü korur; müdür için sunucu "çalışan" kabul eder. */
 export const inviteRole = (me, e) => (isHR(me) && e.role && !(e.role === 'admin' && me.role !== 'admin') ? e.role : undefined);
 export const canInvite = (me) => isHR(me) || me?.role === 'manager';
-/** E-posta gönderimi sunucuda kurulu mu (Cloudflare Email Service) */
-export const emailOn = (me) => !LIVE || !!me?.features?.email;
-const mailOf = (e) => (e.email && e.email !== '—' ? e.email : '');
-
-function MailResult({ r }) {
-  if (r.emailedTo) return <div className="ok-text small">✓ Kod {r.emailedTo} adresine e-postayla gönderildi.</div>;
-  if (r.emailError) return <div className="warn-text small">E-posta gönderilemedi: {r.emailError}. Kodu aşağıdan paylaşabilirsiniz.</div>;
-  return null;
-}
 
 const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 const until = (s) => new Date(s * 1000).toLocaleDateString('tr-TR');
@@ -33,10 +24,9 @@ export function InviteDialog({ employee: e, onClose }) {
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
   useEsc(onClose);
-  const mail = mailOf(e);
-  const make = async (send) => {
-    setBusy(send ? 'mail' : 'code'); setErr('');
-    try { setRes(await createInvite(e, inviteRole(me, e), send)); } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  const make = async () => {
+    setBusy(true); setErr('');
+    try { setRes(await createInvite(e, inviteRole(me, e))); } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const copy = async () => { if (await copyText(res.share)) { setCopied(true); setTimeout(() => setCopied(false), 2000); } };
   return (
@@ -51,16 +41,11 @@ export function InviteDialog({ employee: e, onClose }) {
                 : `${e.name} bu kodla Rita uygulamasında hesabını açar ve kendi parolasını belirler.`}
               {' '}Kod 7 gün geçerli ve tek kullanımlıktır; daha önce üretilmiş kullanılmamış kod geçersiz olur.
             </p>
-            {!emailOn(me) ? <p className="muted small">E-postayla gönderim henüz kurulmadı; kodu WhatsApp/SMS ile paylaşabilirsiniz.</p>
-              : !mail && <p className="muted small">Kayıtlı e-posta adresi yok; e-postayla göndermek için önce profile e-posta ekleyin.</p>}
             {err && <div className="warn-text" role="alert">{err}</div>}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn--lg" onClick={onClose}>Vazgeç</button>
-              <button type="button" className="btn btn--lg" disabled={!!busy} onClick={() => make(false)}>{busy === 'code' ? 'Üretiliyor…' : 'Yalnızca kodu üret'}</button>
-              <button type="button" className="btn btn--primary btn--lg" disabled={!!busy || !emailOn(me) || !mail} onClick={() => make(true)}
-                title={mail ? `${mail} adresine gönderilir` : undefined}>{busy === 'mail' ? 'Gönderiliyor…' : 'Kodu e-postayla gönder'}</button>
+              <button type="button" className="btn btn--primary btn--lg" disabled={busy} onClick={make}>{busy ? 'Üretiliyor…' : 'Kodu üret'}</button>
             </div>
-            {mail && emailOn(me) && <div className="muted small" style={{ textAlign: 'right' }}>{mail}</div>}
           </>
         ) : (
           <>
@@ -68,8 +53,7 @@ export function InviteDialog({ employee: e, onClose }) {
               <div className="muted small">{until(res.expiresAt)} tarihine kadar geçerli · tek kullanımlık</div>
               <div className="code">{res.code}</div>
             </div>
-            <MailResult r={res} />
-            <p className="small">{res.emailedTo ? 'İsterseniz WhatsApp veya SMS ile de gönderebilirsiniz.' : 'Bu mesajı çalışana WhatsApp veya SMS ile gönderin.'}</p>
+            <p className="small">Bu mesajı çalışana WhatsApp veya SMS ile gönderin.</p>
             <pre className="share">{res.share}</pre>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <Button primary onClick={copy}>{copied ? 'Kopyalandı ✓' : 'Mesajı kopyala'}</Button>
@@ -90,7 +74,6 @@ export function BulkInvite({ people, onClose }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
-  const [mail, setMail] = useState(() => emailOn(me));
   useEsc(() => !busy && onClose());
   const chosen = people.filter((p) => sel.has(p.id));
   const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -101,7 +84,7 @@ export function BulkInvite({ people, onClose }) {
     setRows([...out]);
     // Sırayla: hatalar kişi kişi görünsün, sunucu yorulmasın
     for (const r of out) {
-      try { Object.assign(r, await createInvite(r.p, inviteRole(me, r.p), mail && !!mailOf(r.p))); } catch (x) { r.err = x.message; }
+      try { Object.assign(r, await createInvite(r.p, inviteRole(me, r.p))); } catch (x) { r.err = x.message; }
       setRows([...out]);
     }
     setBusy(false);
@@ -132,17 +115,12 @@ export function BulkInvite({ people, onClose }) {
                     <label key={p.id} className="inv-row">
                       <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
                       <span className="inv-row__name">{p.name}</span>
-                      <span className="muted small">{[mailOf(p), p.phone !== '—' && p.phone].filter(Boolean).join(' · ') || 'iletişim bilgisi yok'}</span>
+                      <span className="muted small">{p.phone !== '—' ? p.phone : 'telefon yok'}</span>
                     </label>
                   ))}
                 </div>
               </>
             )}
-            <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', opacity: emailOn(me) ? 1 : 0.6 }}>
-              <input type="checkbox" checked={mail} disabled={!emailOn(me)} onChange={(ev) => setMail(ev.target.checked)} />
-              Kodları kayıtlı e-posta adreslerine de gönder
-              {emailOn(me) ? <span className="muted">({chosen.filter(mailOf).length} kişinin e-postası var)</span> : <span className="muted">(e-posta gönderimi henüz kurulmadı)</span>}
-            </label>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn--lg" onClick={onClose}>Vazgeç</button>
               <button type="button" className="btn btn--primary btn--lg" disabled={!chosen.length} onClick={run}>{chosen.length || ''} Kişiye Kod Üret</button>
@@ -152,7 +130,6 @@ export function BulkInvite({ people, onClose }) {
           <>
             <div className="small">
               {busy ? `Üretiliyor… ${rows.filter((r) => r.code || r.err).length} / ${rows.length}` : `${done.length} kod üretildi`}
-              {rows.some((r) => r.emailedTo) && <span> · {rows.filter((r) => r.emailedTo).length} e-posta gönderildi</span>}
               {rows.some((r) => r.err) && <span className="warn-text"> · {rows.filter((r) => r.err).length} kişide hata</span>}
             </div>
             <div className="inv-list">
@@ -162,8 +139,6 @@ export function BulkInvite({ people, onClose }) {
                   {r.err ? <span className="warn-text small">{r.err}</span>
                     : r.code ? <>
                       <code className="inv-row__code">{r.code}</code>
-                      {r.emailedTo ? <span className="ok-text small" title={r.emailedTo}>✓ e-posta</span>
-                        : mail && <span className="warn-text small" title={r.emailError}>{mailOf(r.p) ? 'e-posta gitmedi' : 'e-posta yok'}</span>}
                       <a className="btn btn--sm" href={whatsappLink(r.p.phone, r.share)} target="_blank" rel="noreferrer">WhatsApp</a>
                     </> : <span className="muted small">bekliyor…</span>}
                 </div>

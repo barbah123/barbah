@@ -690,4 +690,3 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .inv-row__name { flex: 1; font-weight: 500; min-width: 0; }
 .inv-row__code { font-weight: 700; letter-spacing: 2px; color: var(--color-primary); }
 .inv-row .warn-text { margin-top: 0; }
-.ok-text { color: var(--color-success-text, #1d7a46); }

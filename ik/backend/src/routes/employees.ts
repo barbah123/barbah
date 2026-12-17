@@ -3,7 +3,6 @@ import { audit, authenticate, canSeeEmployee, isHR, isInTeam, requireRole, type 
 import { requirePerm } from '../lib/permissions.ts';
 import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts';
 import type { Role } from '../lib/jwt.ts';
-import { inviteEmail, sendEmail } from '../lib/email.ts';
 import { generateInviteCode, hashInviteCode, INVITE_TTL_S } from '../lib/invite.ts';
 import { isDate } from '../lib/time.ts';
 import { matchesQuery } from '../lib/text.ts';
@@ -136,22 +135,7 @@ export async function employeeRoutes(request: Request, env: Env, path: string): 
     if (emp.status !== 'active') throw new HttpError(409, 'Pasif çalışana kod üretilemez');
     if (b.role !== undefined && !ROLES.includes(b.role)) throw new HttpError(400, 'Geçersiz rol');
     if (b.role === 'admin' && c.role !== 'admin') throw new HttpError(403, 'Yalnızca yönetici admin atayabilir');
-    const inv = await createInvite(env, c, p.id, b.role ?? 'employee');
-    if (b.send_email !== true) return json(inv, 201);
-    // Kod üretildi; e-posta gitmese de kod geçerli kalır ve ekranda gösterilir
-    const to = await env.DB.prepare(
-      `SELECT e.first_name, COALESCE(u.email, e.email) AS email, u.id AS uid
-       FROM employees e LEFT JOIN users u ON u.employee_id = e.id WHERE e.id = ? AND e.tenant_id = ?`
-    ).bind(p.id, c.tid).first<{ first_name: string; email: string | null; uid: string | null }>();
-    try {
-      if (!to?.email) throw new HttpError(422, 'Çalışanın kayıtlı e-posta adresi yok');
-      const m = inviteEmail({ firstName: to.first_name, company: c.tenant_name, code: inv.code, reset: !!to.uid, days: Math.round(INVITE_TTL_S / 86400) });
-      await sendEmail(env, { to: to.email, ...m, fromName: `${c.tenant_name} · Rita` });
-      await audit(env, c, 'invite_email', 'employee', p.id, {});
-      return json({ ...inv, emailed_to: to.email }, 201);
-    } catch (x) {
-      return json({ ...inv, email_error: x instanceof HttpError ? x.message : 'E-posta gönderilemedi' }, 201);
-    }
+    return json(await createInvite(env, c, p.id, b.role ?? 'employee'), 201);
   }
 
   if ((p = match('/employees/:id', path)) && request.method === 'GET') {

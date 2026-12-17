@@ -190,18 +190,14 @@ async function addEmployeeLive(f) {
 }
 
 /** Aktivasyon (ilk giriş) ya da parola sıfırlama kodu üret. Kişinin önceki kullanılmamış kodu geçersiz olur. */
-export async function createInvite(employee, role, sendEmail = false) {
+export async function createInvite(employee, role) {
   if (LIVE) {
-    const body = { ...(role ? { role } : {}), ...(sendEmail ? { send_email: true } : {}) };
-    const r = await request(`/employees/${employee.id}/invite`, { method: 'POST', body });
-    return { code: r.code, share: r.share_text, expiresAt: r.expires_at, emailedTo: r.emailed_to ?? '', emailError: r.email_error ?? '' };
+    const r = await request(`/employees/${employee.id}/invite`, { method: 'POST', body: role ? { role } : {} });
+    return { code: r.code, share: r.share_text, expiresAt: r.expires_at };
   }
   const code = inviteCode();
-  const hasMail = employee.email && employee.email !== '—';
   return {
     code,
-    emailedTo: sendEmail && hasMail ? employee.email : '',
-    emailError: sendEmail && !hasMail ? 'Çalışanın kayıtlı e-posta adresi yok' : '',
     expiresAt: Math.floor(Date.now() / 1000) + 7 * 86400,
     share: `Merhaba ${employee.firstName ?? employee.name.split(' ')[0]}, Arita adına Rita uygulamasına davet edildin.\n` +
       `1) Rita'yı App Store / Google Play'den indir\n2) "Aktivasyon kodum var" seçeneğine dokun\n3) Kodun: ${code} (7 gün geçerli)`,

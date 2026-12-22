@@ -8,6 +8,9 @@ import { generateSalt, hashPassword, timingSafeEqual, validatePassword } from '.
 import { notifyEmployees } from '../lib/push.ts';
 import { hasConsent } from './attendance.ts';
 import { workplacesFor } from './workplaces.ts';
+import { highlights } from '../lib/celebrations.ts';
+import { tenantToday } from './leaves.ts';
+import { isHR } from '../lib/context.ts';
 
 export async function meRoutes(request: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const c = await authenticate(request, env);
@@ -51,6 +54,11 @@ export async function meRoutes(request: Request, env: Env, path: string, ctx: Ex
       .map((w) => ({ id: w.id, name: w.name, lat: w.lat as number, lng: w.lng as number, radius_m: w.radius_m }));
     // İşletim sistemi bölge olaylarını ~100 m altında güvenilir veremez
     return json({ enabled: true, regions: results.map((r) => ({ ...r, radius_m: Math.max(r.radius_m, 150) })) });
+  }
+
+  // Ana ekran: yaklaşan doğum günleri, iş yıldönümleri ve bugün izinli olanlar (şirket geneli)
+  if (path === '/me/highlights' && request.method === 'GET') {
+    return json(await highlights(env, c.tid, await tenantToday(env, c.tid), { showLeaveType: isHR(c) }));
   }
 
   // Uygulamanın sunucuya hangi genel IP'den geldiğini gösterir (işyeri IP'si tanımlarken).

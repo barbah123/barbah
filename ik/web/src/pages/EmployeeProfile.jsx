@@ -7,7 +7,8 @@ import EmployeeLeaves, { LeaveBalanceMini } from '../components/EmployeeLeaves';
 import { defaultMonth } from '../data/timesheet';
 import PersonalInfo from '../components/PersonalInfo';
 import ImportArchive from '../components/ImportArchive';
-import { LIVE, useAuth } from '../data/api';
+import { can, LIVE, useAuth } from '../data/api';
+import JobEditor from '../components/JobEditor';
 import { InviteDialog, canInvite } from '../components/Invite';
 import { useState } from 'react';
 
@@ -25,6 +26,8 @@ export default function EmployeeProfile() {
   const tabs = TABS.concat(!LIVE || me?.role === 'admin' || me?.role === 'hr' ? [['arsiv', 'Kolay İK arşivi']] : []);
   const e = findEmployee(id);
   const [inv, setInv] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const canEdit = can('employees');
   const [params, setParams] = useSearchParams();
   const tab = tabs.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'kisisel';
   const month = /^\d{4}-\d{2}$/.test(params.get('ay') ?? '') ? params.get('ay') : defaultMonth();
@@ -55,10 +58,11 @@ export default function EmployeeProfile() {
               {e.status === 'invited' ? 'Davet kodu gönder' : 'Parola sıfırlama kodu'}
             </Button>
           )}
-          <Button>Mesaj</Button><Button>Düzenle</Button><Button primary={e.status !== 'invited'}>İşlem ▾</Button>
+          <Button>Mesaj</Button>{canEdit && <Button onClick={() => setEdit(true)}>Düzenle</Button>}<Button primary={e.status !== 'invited'}>İşlem ▾</Button>
         </div>
       </header>
       {inv && <InviteDialog employee={e} onClose={() => setInv(false)} />}
+      {edit && <JobEditor employee={e} onClose={() => setEdit(false)} />}
 
       <div className="tabs no-print" role="tablist">
         {tabs.map(([k, t]) => (
@@ -83,12 +87,16 @@ export default function EmployeeProfile() {
           )}
           {tab === 'is' && (
             <>
-              <Card title="Pozisyon">
+              <Card title="Pozisyon" action={canEdit && <Button onClick={() => setEdit(true)}>Düzenle</Button>}>
+                <KV k="Unvan">{e.title}</KV>
+                <KV k="Birim">{e.department}</KV>
+                <KV k="Yöneticisi">{e.manager}</KV>
+                <KV k="İşyeri">{e.office}</KV>
                 <KV k="İşe Giriş">{e.job.startDate}</KV>
                 <KV k="Kıdem">{e.job.tenure}</KV>
-                <KV k="Departman">{e.department}</KV>
                 <KV k="Çalışma Şekli">{e.job.workType}</KV>
-                <KV k="Sözleşme">{e.job.contract}</KV>
+                {e.job.contract !== '—' && <KV k="Sözleşme">{e.job.contract}</KV>}
+                <KV k="Çalışma Modeli">{e.job.workMode ?? '—'}</KV>
               </Card>
               <Card title="Pozisyon Geçmişi">
                 {e.history.length === 0 && <div className="muted small" style={{ padding: '10px 0' }}>Pozisyon geçmişi yok.</div>}

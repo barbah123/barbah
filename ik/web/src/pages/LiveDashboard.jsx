@@ -12,6 +12,7 @@ export default function LiveDashboard() {
   const [daily, setDaily] = useState(null);
   const [review, setReview] = useState([]);
   const [devices, setDevices] = useState([]);
+  const [hl, setHl] = useState(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -25,6 +26,7 @@ export default function LiveDashboard() {
     } catch (x) { setErr(x.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { request('/me/highlights').then(setHl, () => {}); }, []);
 
   const act = async (path, body) => {
     setErr('');
@@ -84,7 +86,48 @@ export default function LiveDashboard() {
 
       </section>
 
+      {hl && <Highlights hl={hl} meId={me.id} onOpen={(id) => nav(`/calisanlar/${id}`)} />}
+
       <DailyAttendance />
     </>
+  );
+}
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const dayMonth = (md) => `${Number(md.slice(3))} ${MONTHS[Number(md.slice(0, 2)) - 1]}`;
+const when = (n, md) => (n === 0 ? 'Bugün 🎉' : n === 1 ? 'Yarın' : `${dayMonth(md)} · ${n} gün sonra`);
+
+/** Yaklaşan doğum günleri, şirket yıldönümleri ve bugün izinli olanlar (şirket geneli, 14 gün) */
+function Highlights({ hl, meId, onOpen }) {
+  const name = (p) => `${p.first_name} ${p.last_name}${p.id === meId ? ' (sen)' : ''}`;
+  const Row = ({ p, meta, right, bold }) => (
+    <button type="button" className="row hl-row" onClick={() => onOpen(p.id)}>
+      <Face name={`${p.first_name} ${p.last_name}`} size={34} />
+      <div className="row__body">
+        <div className="row__name">{name(p)}</div>
+        <div className="row__meta">{meta}</div>
+      </div>
+      <span className={bold ? 'hl-today' : 'muted small'}>{right}</span>
+    </button>
+  );
+  const empty = (t) => <div className="muted small" style={{ padding: '12px 0' }}>{t}</div>;
+  return (
+    <section className="row-wrap">
+      <Card title="🎂 Yaklaşan doğum günleri" style={{ flex: '1 1 300px' }}>
+        {hl.birthdays.length ? hl.birthdays.map((p) => (
+          <Row key={p.id} p={p} meta={p.title || p.department_name || ''} right={when(p.in_days, p.day)} bold={p.in_days === 0} />
+        )) : empty('Önümüzdeki 14 günde doğum günü yok.')}
+      </Card>
+      <Card title="🎉 Şirket yıldönümleri" style={{ flex: '1 1 300px' }}>
+        {hl.anniversaries.length ? hl.anniversaries.map((p) => (
+          <Row key={p.id} p={p} meta={`${p.years}. yıl`} right={when(p.in_days, p.day)} bold={p.in_days === 0} />
+        )) : empty('Önümüzdeki 14 günde yıldönümü yok.')}
+      </Card>
+      <Card title="🌴 Bugün izinli" style={{ flex: '1 1 300px' }}>
+        {hl.on_leave.length ? hl.on_leave.map((p) => (
+          <Row key={p.id} p={p} meta={p.leave_name || p.title || ''} right={p.half_day ? 'Yarım gün' : `${dayMonth(p.until.slice(5))} dahil`} />
+        )) : empty('Bugün izinli kimse yok.')}
+      </Card>
+    </section>
   );
 }

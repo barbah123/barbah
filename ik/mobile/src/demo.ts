@@ -2,7 +2,7 @@
 // Gerçek API ile aynı imzaya sahiptir (bkz. api.ts → `api`). Veriler bellekte tutulur.
 import { matchesQuery } from './text';
 import type {
-  AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, SickReportInput, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Invite, Me,
+  AttendanceEvent, Daily, MonthSheet, LeaveRequest, LeaveStatus, LeaveType, NewLeave, LeaveBalance, Signoff, SignoffStatus, EmployeeDocument, DocumentUpload, PickedFile, SickReportInput, DailyRow, Day, Department, Device, Employee, EmployeeDetail, Highlights, Invite, Me,
   PunchInput, PunchSkipped, Correction, NewCorrection, Role, TenantSettings, Today, Workplace, PersonalProfile, EducationInput, Education,
 } from './api';
 import { completion, eduSummary, isEmail, isPhone, mask, normIban, SECRET, validIban, validTCKN } from './personal';
@@ -424,6 +424,16 @@ export function createDemoApi() {
       hasSession: async () => !!session,
     },
     me: async () => wait(meFor(me())),
+    highlights: async (): Promise<Highlights> => {
+      const p = (i: number) => { const e = emps[i % emps.length]; return { id: e.id, first_name: e.first_name, last_name: e.last_name, title: e.title, department_name: e.department_name }; };
+      const md = (n: number) => { const d = new Date(Date.now() + n * 86400_000); return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const until = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+      return wait({
+        birthdays: [{ ...p(1), day: md(0), in_days: 0 }, { ...p(2), day: md(5), in_days: 5 }],
+        anniversaries: [{ ...p(3), day: md(3), in_days: 3, years: 2 }],
+        on_leave: [{ ...p(4), until, half_day: false, leave_name: null }],
+      });
+    },
     consent: {
       get: async () => wait({ version: 1, text: defaultDemoKvkk }),
       accept: async (_v: number) => { consented.add(me()); return wait({}); },

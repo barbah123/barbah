@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, AttendanceEvent, Daily, DailyRow, Me, MonthSheet, Today, can } from '../api';
+import { api, AttendanceEvent, Daily, DailyRow, Highlights, Me, MonthSheet, Today, can } from '../api';
 import { autoLog, AutoLogItem, AutoState, syncAutoAttendance } from '../autoAttendance';
 import { CorrectionForm } from '../attendanceFix';
 import { getItem, setItem } from '../storage';
@@ -148,7 +148,12 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
       .then(([e, d]) => setReviewCount(e.length + d.length), () => {});
   }, [canApprove]);
 
-  // Yönetici: ekibin bugünkü durumu, izinliler, doğum günleri
+  // Herkes: yaklaşan doğum günleri, iş yıldönümleri, bugün izinliler (şirket geneli)
+  const [hl, setHl] = useState<Highlights | null>(null);
+  const loadHl = useCallback(() => api.highlights().then(setHl, () => {}), []);
+  useEffect(() => { loadHl(); }, [loadHl]);
+
+  // Yönetici: ekibin bugünkü durumu, izinliler
   const [team, setTeam] = useState<Daily | null>(null);
   const loadTeam = useCallback(async () => {
     if (!canManage) return;
@@ -205,7 +210,7 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
       />
       <ScrollView
         contentContainerStyle={s.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([load(), loadTeam()]); setRefreshing(false); }} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([load(), loadTeam(), loadHl()]); setRefreshing(false); }} />}
       >
         <SubscriptionBanner me={me} />
         {sheetDue && (
@@ -322,6 +327,8 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
           </Card>
         )}
 
+        {hl && <CompanyHighlights hl={hl} meId={me.id} />}
+
         {canManage && team && (
           <TeamToday
             team={team}
@@ -402,8 +409,7 @@ function TeamToday({ team, meId, onAll, onOpen }: { team: Daily; meId: string; o
   // Onay bekleyen girişi olan kişi işe gelmiştir: "Gelmedi" sayılmaz
   const pending = (r: DailyRow) => r.state === 'gelmedi' && r.flagged > 0;
   const count = (st: DailyRow['state']) => rows.filter((r) => r.state === st && !pending(r)).length;
-  const bdays = team.birthdays ?? [];
-  if (!rows.length && !bdays.length) return null;
+  if (!rows.length) return null;
   return (
     <>
       <View style={[s.row, { justifyContent: 'space-between', marginTop: 8, marginBottom: 8 }]}>
@@ -417,20 +423,6 @@ function TeamToday({ team, meId, onAll, onOpen }: { team: Daily; meId: string; o
         <Stat n={onLeave.length} label="İzinli" color={colors.accentText} />
         <Stat n={t.late} label="Geç" color={colors.warn} />
       </Card>
-
-      {bdays.length > 0 && (
-        <Card style={{ backgroundColor: colors.accentTint, borderColor: colors.accentTint }}>
-          <Text style={s.h2}>🎂 Doğum günleri</Text>
-          {bdays.map((b) => (
-            <View key={b.id + b.day} style={[s.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
-              <Text style={[s.text, { fontWeight: b.in_days === 0 ? '700' : '400' }]}>{b.first_name} {b.last_name}</Text>
-              <Text style={[s.sub, b.in_days === 0 && { color: colors.accentText, fontWeight: '700' }]}>
-                {b.in_days === 0 ? 'Bugün 🎉' : b.in_days === 1 ? 'Yarın' : `${dayMonth(b.day)} · ${b.in_days} gün sonra`}
-              </Text>
-            </View>
-          ))}
-        </Card>
-      )}
 
       {onLeave.length > 0 && (
         <Card>
@@ -473,6 +465,47 @@ function TeamToday({ team, meId, onAll, onOpen }: { team: Daily; meId: string; o
 }
 
 const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const when = (n: number, md: string) => (n === 0 ? 'Bugün 🎉' : n === 1 ? 'Yarın' : `${dayMonth(md)} · ${n} gün sonra`);
+
+/** Şirkette: yaklaşan doğum günleri, iş yıldönümleri, bugün izinli olanlar */
+function CompanyHighlights({ hl, meId }: { hl: Highlights; meId: string }) {
+  const { birthdays: b, anniversaries: a, on_leave: l } = hl;
+  if (!b.length && !a.length && !l.length) return null;
+  const name = (p: { id: string; first_name: string; last_name: string }) => (p.id === meId ? 'Sen' : `${p.first_name} ${p.last_name}`);
+  const Row = ({ left, right, bold }: { left: string; right: string; bold?: boolean }) => (
+    <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 4, gap: 8 }]}>
+      <Text style={[s.text, { flex: 1, fontWeight: bold ? '700' : '400' }]} numberOfLines={1}>{left}</Text>
+      <Text style={[s.sub, bold && { color: colors.accentText, fontWeight: '700' }]}>{right}</Text>
+    </View>
+  );
+  return (
+    <>
+      <Text style={[s.h2, { marginTop: 8 }]}>Şirkette</Text>
+      {b.length > 0 && (
+        <Card style={{ backgroundColor: colors.accentTint, borderColor: colors.accentTint }}>
+          <Text style={s.h2}>🎂 Yaklaşan doğum günleri</Text>
+          {b.map((x) => <Row key={x.id} left={name(x)} right={when(x.in_days, x.day)} bold={x.in_days === 0} />)}
+        </Card>
+      )}
+      {a.length > 0 && (
+        <Card>
+          <Text style={s.h2}>🎉 Şirket yıldönümleri</Text>
+          {a.map((x) => <Row key={x.id} left={`${name(x)} · ${x.years}. yıl`} right={when(x.in_days, x.day)} bold={x.in_days === 0} />)}
+        </Card>
+      )}
+      {l.length > 0 && (
+        <Card>
+          <Text style={s.h2}>🌴 Bugün izinli</Text>
+          {l.map((x) => (
+            <Row key={x.id} left={name(x)}
+              right={`${x.leave_name ? `${x.leave_name} · ` : ''}${x.half_day ? 'yarım gün' : `${dayMonth(x.until.slice(5))} dahil`}`} />
+          ))}
+        </Card>
+      )}
+    </>
+  );
+}
+
 const dayMonth = (md: string) => `${Number(md.slice(3))} ${MONTHS_TR[Number(md.slice(0, 2)) - 1]}`;
 
 function Stat({ n, label, color }: { n: number; label: string; color: string }) {

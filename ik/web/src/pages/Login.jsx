@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import logo from '../assets/arita-logo.jpg';
+import logo from '../assets/rita-icon.svg';
 import { login } from '../data/api';
 
 export default function Login() {

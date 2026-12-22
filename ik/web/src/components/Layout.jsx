@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { fetchCorrections } from '../data/attendance';
-import logo from '../assets/arita-logo.jpg';
+import logo from '../assets/rita-icon.svg';
 import { LIVE, logout, useAuth } from '../data/api';
 import { roleLabels } from '../data/mock';
 
@@ -32,7 +32,7 @@ export default function Layout() {
       <nav className="sidebar" aria-label="Ana menü">
         <div className="sidebar__brand">
           <div className="sidebar__brand-box">
-            <img src={logo} alt="arita" />
+            <img src={logo} alt="" />
             <span>Rita</span>
           </div>
         </div>

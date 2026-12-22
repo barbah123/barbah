@@ -65,7 +65,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Image source={require('../../assets/arita-logo.jpg')} style={{ width: 150, height: 99, alignSelf: 'center' }} resizeMode="contain" />
+      <Image source={require('../../assets/rita-mark.png')} style={{ width: 88, height: 88, alignSelf: 'center', marginBottom: 12 }} resizeMode="contain" />
       <Text style={{ fontSize: 30, fontWeight: '800', color: colors.primary, textAlign: 'center' }}>{APP_NAME}</Text>
       <Text style={[s.sub, { textAlign: 'center', marginBottom: 24, marginTop: 4 }]}>{title}</Text>
 

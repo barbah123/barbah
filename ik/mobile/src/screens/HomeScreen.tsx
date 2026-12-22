@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, AttendanceEvent, Daily, DailyRow, Me, MonthSheet, Today, can } from '../api';
-import { AutoState, syncAutoAttendance } from '../autoAttendance';
+import { autoLog, AutoLogItem, AutoState, syncAutoAttendance } from '../autoAttendance';
 import { CorrectionForm } from '../attendanceFix';
 import { getItem, setItem } from '../storage';
 import { deviceInfo, getDeviceUid, readLocation, readWifi, WifiInfo } from '../signals';
@@ -30,6 +30,7 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
   const canCorrect = me.role === 'admin' || me.role === 'hr' || (me.role === 'manager' && can(me, 'review'));
   const [asking, setAsking] = useState<string | null>(null);
   const [auto, setAuto] = useState<AutoState | null>(null);
+  const [autoItems, setAutoItems] = useState<AutoLogItem[] | null>(null);
   useEffect(() => {
     if (me.role === 'employee' || !can(me, 'leaves')) return;
     api.leaves.list('pending').then((l) => setLeavePending(l.filter((x) => x.can_decide).length), () => {});
@@ -285,6 +286,22 @@ export default function HomeScreen({ me, go, onNeedConsent }: { me: Me; go: (n: 
             >
               {auto === 'active' ? 'Otomatik giriş-çıkış açık ✓' : auto === 'no_workplace' ? 'Otomatik giriş-çıkış: işyeri konumu tanımlı değil' : 'Otomatik giriş-çıkış için konum iznini "Her zaman" yap ›'}
             </Text>
+          )}
+          {today?.auto_attendance && auto === 'active' && (
+            <Text style={[s.sub, { marginTop: 4, fontSize: 12, textAlign: 'center', textDecorationLine: 'underline' }]}
+              onPress={() => (autoItems ? setAutoItems(null) : autoLog().then(setAutoItems))}>
+              {autoItems ? 'Otomatik kayıt geçmişini gizle' : 'Otomatik kayıt geçmişi'}
+            </Text>
+          )}
+          {autoItems && (
+            <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
+              {autoItems.length === 0 && <Text style={[s.sub, { fontSize: 12, textAlign: 'center' }]}>Henüz otomatik olay yok.</Text>}
+              {autoItems.map((it, i) => (
+                <Text key={i} style={[s.sub, { fontSize: 12 }]}>
+                  {new Date(it.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {it.text}
+                </Text>
+              ))}
+            </View>
           )}
           {last && (
             <Text style={[s.sub, { marginTop: 6, fontSize: 12 }]}>

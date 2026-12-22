@@ -160,7 +160,7 @@ export function Verification() {
       </SectionHead>
       <Card title="Otomatik giriş-çıkış">
         <Toggle checked={a.auto} onChange={(v) => d.set('auto', v)} label="İşyerine girince giriş, ayrılınca çıkış otomatik alınsın"
-          hint="Telefon işyeri bölgesine girdiğinde giriş, ayrıldığında çıkış kaydı alınır ve çalışana bildirim gider. Öğle arası gibi ara çıkışlar kaydedilir; puantajda günün ilk girişi ile son çıkışı esas alınır. Çalışan kaydını değiştiremez, düzeltme talebi bırakır." />
+          hint="Giriş, telefon işyeri bölgesindeyken şirket Wi-Fi'sine (ya da işyeri IP'sine) de bağlandığı anda alınır; çıkış, telefon hem bölgeden hem şirket ağından ayrılınca alınır. İşyerinde Wi-Fi/IP tanımlı değilse konum yeterlidir. Çalışana bildirim gider. Öğle arası gibi ara çıkışlar kaydedilir; puantajda günün ilk girişi ile son çıkışı esas alınır. Çalışan kaydını değiştiremez, düzeltme talebi bırakır." />
       </Card>
       <Card title="Doğrulama kuralları">
         <Toggle checked={a.device_binding} onChange={(v) => d.set('device_binding', v)} label="Cihaz eşleme"

@@ -6,11 +6,10 @@ import { HttpError, json, match, readJson, requireFields } from '../lib/http.ts'
 import { approversOf, notifyEmployees } from '../lib/push.ts';
 import { addDays, dayRange, isDate, localDate } from '../lib/time.ts';
 import { buildDay, loadCalendar } from '../lib/timesheet.ts';
-import { pickWorkplace, REASON_LABELS, type DeviceStatus, type Reason, type WorkplaceRule } from '../lib/verify.ts';
+import { autoGate, pickWorkplace, REASON_LABELS, type DeviceStatus, type Reason, type WorkplaceRule } from '../lib/verify.ts';
 import { workplacesFor } from './workplaces.ts';
 
 const MIN_PUNCH_INTERVAL_S = 60;
-const VALID = `status IN ('accepted','approved')`;
 
 export interface EventRow {
   id: string; employee_id: string; type: 'in' | 'out'; ts: number; status: string; reasons: string;
@@ -40,9 +39,10 @@ function present(e: EventRow) {
 }
 
 // Bugünün (şirket saat dilimi) son geçerli kaydı. Gün çıkışsız bittiyse açık giriş ertesi güne taşınmaz.
-async function lastValidEventToday(env: Env, eid: string, dayStart: number): Promise<EventRow | null> {
+/** Günün son kaydı (onay bekleyenler dahil, reddedilenler hariç): içeride/dışarıda durumu buna göre */
+async function lastOpenEventToday(env: Env, eid: string, dayStart: number): Promise<EventRow | null> {
   return env.DB.prepare(
-    `SELECT * FROM attendance_events WHERE employee_id = ? AND ts >= ? AND ${VALID} ORDER BY ts DESC LIMIT 1`
+    `SELECT * FROM attendance_events WHERE employee_id = ? AND ts >= ? AND status <> 'rejected' ORDER BY ts DESC LIMIT 1`
   )
     .bind(eid, dayStart)
     .first<EventRow>();
@@ -129,7 +129,8 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     const now = Math.floor(Date.now() / 1000);
     const tz = await tenantTz(env, c.tid);
     const [dayStart] = dayRange(localDate(now, tz), tz);
-    const last = await lastValidEventToday(env, c.eid, dayStart);
+    // Onaya düşmüş bir giriş de "içeride" sayılır: aksi halde çıkış "açık giriş yok" diye alınmıyordu
+    const last = await lastOpenEventToday(env, c.eid, dayStart);
     // Otomatik kayıt: telefon işyeri bölgesine girince / çıkınca uygulama arka planda gönderir.
     // Beklenen durumlar (zaten içeride, kısa süre önce kayıt) hata değil, "atlandı" olarak döner.
     const auto = b.trigger === 'geofence';
@@ -192,6 +193,11 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       geofence_enter: auto && type === 'in',
     };
     const { wp, decision } = pickWorkplace(wps, sig);
+    // Otomatik kayıt: girişte konum + şirket ağı birlikte, çıkışta ikisinden de ayrılmış olmak gerekir
+    if (auto) {
+      const wait = autoGate(type, wp, decision.signals);
+      if (wait) return skip(wait === 'leave' ? 'Hâlâ işyerindesiniz' : wait === 'wifi' ? 'Şirket Wi-Fi bekleniyor' : 'Konum bekleniyor', { waiting: wait });
+    }
     // Otomatik çıkış işyeri bölgesinden ayrılınca alınır: konumun işyeri dışında olması beklenen durumdur.
     if (auto && type === 'out') {
       decision.reasons = decision.reasons.filter((r) => r !== 'konum_dogrulanamadi');
@@ -252,7 +258,7 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
     const tz = await tenantTz(env, c.tid);
     const today = localDate(Math.floor(Date.now() / 1000), tz);
     const { days } = await timesheet(env, c.tid, [c.eid], today, today, true);
-    const last = await lastValidEventToday(env, c.eid, dayRange(today, tz)[0]);
+    const last = await lastOpenEventToday(env, c.eid, dayRange(today, tz)[0]);
     // Önceki iş günlerinde çıkışı eksik kalan ve düzeltme talebi bırakılmamış günler (son 7 gün)
     const { days: past } = await timesheet(env, c.tid, [c.eid], addDays(today, -7), addDays(today, -1), false);
     const { results: asked } = await env.DB.prepare(

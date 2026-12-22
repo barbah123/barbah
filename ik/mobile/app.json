@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.aritaturk.rita",
@@ -32,7 +33,12 @@
       "versionCode": 1,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-bg.png",
+        "backgroundColor": "#005878"
+      }
     },
     "plugins": [
       "expo-secure-store",
@@ -74,8 +80,9 @@
     "web": {
       "name": "Rita",
       "shortName": "Rita",
-      "themeColor": "#2b5a82",
-      "backgroundColor": "#f4f6f5"
+      "themeColor": "#005878",
+      "backgroundColor": "#f4f6f5",
+      "favicon": "./assets/favicon.png"
     }
   }
 }

@@ -8,6 +8,7 @@ import { addDays, dayRange, isDate, localDate } from '../lib/time.ts';
 import { buildDay, loadCalendar } from '../lib/timesheet.ts';
 import { autoGate, pickWorkplace, REASON_LABELS, type DeviceStatus, type Reason, type WorkplaceRule } from '../lib/verify.ts';
 import { workplacesFor } from './workplaces.ts';
+import { celebrationMessage, highlights } from '../lib/celebrations.ts';
 
 const MIN_PUNCH_INTERVAL_S = 60;
 
@@ -216,6 +217,8 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       }
     }
 
+    // Günün ilk girişi mi (kutlama bildirimi yalnızca bir kez gider)
+    const firstToday = type === 'in' && !(await env.DB.prepare('SELECT 1 FROM attendance_events WHERE employee_id = ? AND ts >= ? LIMIT 1').bind(c.eid, dayStart).first());
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO attendance_events
@@ -233,6 +236,16 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
       )
       .run();
 
+    if (firstToday) {
+      // "Bugün Bahadır'ın doğum günü" — işe giriş yapınca çalışanın telefonuna
+      ctx.waitUntil(
+        (async () => {
+          const h = await highlights(env, c.tid, localDate(now, tz), { within: 0 });
+          const msg = celebrationMessage(h, c.eid, c.tenant_name);
+          if (msg) await notifyEmployees(env, c.tid, [c.eid], { ...msg, data: { screen: 'Home' } });
+        })().catch((e) => console.error(e))
+      );
+    }
     if (decision.status === 'flagged') {
       ctx.waitUntil(
         (async () => {

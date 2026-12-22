@@ -690,3 +690,8 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .inv-row__name { flex: 1; font-weight: 500; min-width: 0; }
 .inv-row__code { font-weight: 700; letter-spacing: 2px; color: var(--color-primary); }
 .inv-row .warn-text { margin-top: 0; }
+
+/* Ana sayfa: doğum günü / yıldönümü / izinli */
+.hl-row { width: 100%; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.hl-row:hover { background: var(--color-accent-tint, #eef6f8); }
+.hl-today { font-weight: 700; color: var(--color-accent-text, #0b6b86); font-size: var(--fs-md); white-space: nowrap; }

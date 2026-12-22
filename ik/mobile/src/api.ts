@@ -219,6 +219,14 @@ export interface DailyRow {
 
 export interface Birthday { id: string; first_name: string; last_name: string; title: string | null; day: string; in_days: number }
 
+type HPerson = { id: string; first_name: string; last_name: string; title: string | null; department_name: string | null };
+/** Ana ekran: yaklaşan doğum günleri (14 gün), iş yıldönümleri, bugün izinli olanlar (şirket geneli) */
+export interface Highlights {
+  birthdays: (HPerson & { day: string; in_days: number })[];
+  anniversaries: (HPerson & { day: string; in_days: number; years: number })[];
+  on_leave: (HPerson & { until: string; half_day: boolean; leave_name: string | null })[];
+}
+
 export interface Daily {
   date: string;
   kind: DayKind | null;
@@ -393,6 +401,7 @@ const realApi = {
     hasSession: async () => !!(await SecureStore.getItem(TOKEN_KEY)),
   },
   me: () => request<Me>('/me'),
+  highlights: () => request<Highlights>('/me/highlights'),
   consent: {
     get: () => request<{ version: number; text: string }>('/me/consent'),
     accept: (version: number) => request('/me/consent', { method: 'POST', body: { version } }),

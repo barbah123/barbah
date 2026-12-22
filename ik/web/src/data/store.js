@@ -120,6 +120,10 @@ function tenure(iso) {
   return [yy && `${yy} yıl`, mm && `${mm} ay`].filter(Boolean).join(' ');
 }
 let departments = [];
+let workplaces = [];
+/** Düzenleme formları için seçenekler (canlıda sunucudan) */
+export const departmentList = () => (LIVE ? departments : mockDepartments.map((name) => ({ id: name, name })));
+export const workplaceList = () => (LIVE ? workplaces : [{ id: 'İstanbul Ofis', name: 'İstanbul Ofis' }]);
 /** Birim adları: canlıda sunucudaki birimler, önizlemede örnek liste. */
 export const departmentNames = () => (LIVE ? departments.map((d) => d.name) : mockDepartments);
 
@@ -130,6 +134,7 @@ export async function loadEmployees() {
     request('/workplaces').catch(() => []),
   ]);
   departments = deps;
+  workplaces = wps;
   const byId = new Map(rows.map((r) => [r.id, r]));
   const wpName = new Map(wps.map((w) => [w.id, w.name]));
   const full = (r) => (r ? `${r.first_name} ${r.last_name}` : '—');
@@ -145,6 +150,11 @@ export async function loadEmployees() {
     sicil: '—',
     manager: r.manager_id ? full(byId.get(r.manager_id)) : '—',
     managerId: r.manager_id,
+    departmentId: r.department_id || '',
+    workplaceId: r.workplace_id || '',
+    employmentType: r.employment_type || '',
+    workMode: r.work_mode || '',
+    contractEnd: r.contract_end_date || '',
     email: r.email || '—',
     phone: r.phone || '—',
     role: r.role || 'employee',
@@ -153,7 +163,10 @@ export async function loadEmployees() {
     startISO: r.hire_date || '',
     birthISO: r.birth_date || '',
     birthDate: formatDate(r.birth_date),
-    job: { startDate: formatDate(r.hire_date), tenure: tenure(r.hire_date), workType: WORK[r.employment_type] || '—', contract: '—' },
+    job: {
+      startDate: formatDate(r.hire_date), tenure: tenure(r.hire_date), workType: WORK[r.employment_type] || '—',
+      workMode: WORK_MODE[r.work_mode] || '—', contract: r.contract_end_date ? `${formatDate(r.contract_end_date)} tarihine kadar` : '—',
+    },
     team: rows.filter((x) => x.manager_id === r.id && x.status === 'active').map(full),
   }));
   loaded = true;
@@ -223,6 +236,14 @@ export async function updateEmployee(id, patch) {
   }
   employees = employees.map((e) => (String(e.id) !== String(id) ? e : {
     ...e,
+    ...(patch.title !== undefined && { title: patch.title || '—' }),
+    ...(patch.phone !== undefined && { phone: patch.phone || '—' }),
+    ...(patch.email !== undefined && { email: patch.email || '—' }),
+    ...(patch.department_id !== undefined && { department: patch.department_id || '—', departmentId: patch.department_id }),
+    ...(patch.workplace_id !== undefined && { office: patch.workplace_id || '—', workplaceId: patch.workplace_id }),
+    ...(patch.manager_id !== undefined && { managerId: patch.manager_id, manager: employees.find((x) => String(x.id) === String(patch.manager_id))?.name ?? '—' }),
+    ...(patch.employment_type !== undefined && { employmentType: patch.employment_type, job: { ...e.job, workType: WORK[patch.employment_type] || '—' } }),
+    ...(patch.role !== undefined && { role: patch.role }),
     ...(patch.hire_date !== undefined && { startISO: patch.hire_date, job: { ...e.job, startDate: formatDate(patch.hire_date), tenure: tenure(patch.hire_date) } }),
     ...(patch.birth_date !== undefined && { birthISO: patch.birth_date, birthDate: formatDate(patch.birth_date) }),
   }));

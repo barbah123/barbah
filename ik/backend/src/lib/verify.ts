@@ -109,6 +109,28 @@ export function pickWorkplace(wps: WorkplaceRule[], ctx: CheckContext): { wp: Wo
   return best;
 }
 
+/**
+ * Otomatik giriş-çıkışın zamanı geldi mi?
+ *  - Giriş: konum işyeri bölgesinde VE telefon şirket ağında (Wi-Fi BSSID ya da işyeri IP'si) olmalı.
+ *    İşyerinde ağ tanımı yoksa konum, konum tanımı yoksa ağ yeterli.
+ *  - Çıkış: telefon hem bölgenin dışında hem şirket ağından kopmuş olmalı.
+ * Eksik varsa kayıt oluşturulmaz; telefon kısa süre sonra yeniden dener. Dönüş: bekleme nedeni ya da null.
+ */
+export type AutoWait = 'wifi' | 'location' | 'leave';
+export function autoGate(type: 'in' | 'out', wp: WorkplaceRule | null, sig: Signals): AutoWait | null {
+  if (!wp) return null;
+  const netDefined = wp.wifi_bssids.length > 0 || wp.allowed_ips.length > 0;
+  const gpsDefined = wp.lat != null && wp.lng != null;
+  const onNet = sig.ip_match || sig.bssid_match;
+  const inArea = !!sig.gps?.within;
+  if (type === 'in') {
+    if (gpsDefined && !inArea) return 'location';
+    if (netDefined && !onNet) return 'wifi';
+    return null;
+  }
+  return onNet || inArea ? 'leave' : null;
+}
+
 export const REASON_LABELS: Record<Reason, string> = {
   calisma_yeri_tanimsiz: 'Tanımlı çalışma yeri yok',
   konum_dogrulanamadi: 'Şirket ağı / konumu doğrulanamadı',

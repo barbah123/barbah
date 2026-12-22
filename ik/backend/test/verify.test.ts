@@ -126,3 +126,22 @@ test('işyeri tanımı: konum, IP ya da Wi-Fi yoksa tanımsız sayılır', async
   assert.equal(isConfigured({ ...base, wifi_bssids: ['aa:bb:cc:dd:ee:ff'] }), true);
   assert.equal(isConfigured({ ...base, allowed_ips: ['85.105.1.20'] }), true);
 });
+
+test('otomatik kayıt: girişte konum + şirket ağı birlikte, çıkışta ikisinden de ayrılmış olmalı', async () => {
+  const { autoGate } = await import('../src/lib/verify.ts');
+  const wp: WorkplaceRule = { id: 'w', lat: 41, lng: 29, radius_m: 150, allowed_ips: [], wifi_bssids: ['aa:bb:cc:dd:ee:ff'], require_device_binding: false };
+  const sig = (net: boolean, inArea: boolean | null) => ({
+    ip_match: false, bssid_match: net, device: 'approved' as const, mocked: false,
+    gps: inArea == null ? null : { distance_m: inArea ? 20 : 900, accuracy_m: 10, within: inArea },
+  });
+  assert.equal(autoGate('in', wp, sig(false, true)), 'wifi');
+  assert.equal(autoGate('in', wp, sig(true, false)), 'location');
+  assert.equal(autoGate('in', wp, sig(true, null)), 'location');
+  assert.equal(autoGate('in', wp, sig(true, true)), null);
+  // ağ tanımı yoksa konum yeterli
+  assert.equal(autoGate('in', { ...wp, wifi_bssids: [] }, sig(false, true)), null);
+  assert.equal(autoGate('out', wp, sig(true, false)), 'leave');
+  assert.equal(autoGate('out', wp, sig(false, true)), 'leave');
+  assert.equal(autoGate('out', wp, sig(false, false)), null);
+  assert.equal(autoGate('out', wp, sig(false, null)), null);
+});

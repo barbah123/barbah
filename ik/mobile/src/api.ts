@@ -193,7 +193,11 @@ export interface Correction {
   status: CorrectionStatus; response: string | null; resolved_by_name: string | null; resolved_at: number | null; created_at: number;
 }
 export interface NewCorrection { date: string; message: string; proposed_in?: string; proposed_out?: string }
-export type PunchSkipped = { skipped: true; message: string; disabled?: boolean; resumed?: boolean; unverified?: boolean };
+export type PunchSkipped = {
+  skipped: true; message: string; disabled?: boolean; resumed?: boolean; unverified?: boolean;
+  /** Otomatik kayıt için koşul henüz oluşmadı: şirket Wi-Fi'si / konum bekleniyor ya da hâlâ işyerinde */
+  waiting?: 'wifi' | 'location' | 'leave';
+};
 
 export interface DailyRow {
   id: string;

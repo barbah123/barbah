@@ -1,6 +1,8 @@
 import { Chess } from './vendor/chess.js';
 import { Motor } from './motor.js';
 import { konus, sus, Dinleyici, dinlemeVar } from './ses.js';
+import { Kamera, kameraVar } from './kamera.js';
+import { fark, esle } from './gorme.js';
 import { TAS, komut, rakipOzeti, neden, hamleBul, komutBul, durum } from './dil.js';
 
 const KAYIT = 'satranc-oyun';
@@ -17,6 +19,14 @@ const dinleyici = new Dinleyici({
   duyuldu: (secenekler) => anla(secenekler),
   hata: (kod) => bildir(kod === 'not-allowed' || kod === 'service-not-allowed' ? 'Mikrofon izni verilmedi.' : 'Mikrofon açılamadı.', true),
 });
+
+// Kameranın karşılaştırma görüntüsü: tahtanın, uygulamadaki konumla aynı olduğu son an.
+const goz = { esas: null, sonraki: null, beri: 0, uyarildi: false };
+const kamera = kameraVar ? new Kamera({
+  sabit: kameraSabit,
+  basladi: () => { kameraEsitle(); ciz(); soyle('Kamera tahtayı izliyor.'); },
+  kapandi: (neden) => { if (d.asama !== 'baslangic') neden ? bildir(neden, true) : ciz('kamera'); },
+}) : null;
 
 async function soyle(metin) {
   sonSoz = metin;
@@ -52,6 +62,8 @@ function basla(taraf, oyun = new Chess()) {
 /** Konuma göre sıradaki aşamaya geçer. `on`: komuttan önce söylenecek cümle. */
 function sirayaGec(on = '', onYazi = on) {
   tur++;
+  // Kamera hamleyi gördüyse o görüntü yeni esastır; elle girildiyse ilk durgun görüntü olacak.
+  Object.assign(goz, { esas: goz.sonraki, sonraki: null, beri: 0, uyarildi: false });
   Object.assign(d, { secili: null, terfi: null, not: '', uyari: false, tavsiye: null });
   kaydet();
   if (d.oyun.isGameOver()) return bitir(on);
@@ -107,6 +119,7 @@ function hamleGir(hamle) {
 }
 
 function geriAl() {
+  goz.sonraki = null;
   if (d.asama === 'farkli') return tavsiyeyeDon();
   if (!d.oyun.undo()) return;
   d.tahmin = null;
@@ -132,6 +145,43 @@ function bitir(on = '') {
     : d.oyun.isStalemate() ? 'Pat. Oyun berabere.' : 'Oyun berabere.';
   ciz('ana');
   soyle(on + d.sonuc);
+}
+
+// ---- Kamera ----
+
+function kameraEsitle() { Object.assign(goz, { esas: null, sonraki: null, beri: 0, uyarildi: false }); }
+
+async function kameraAc() {
+  sus();
+  try { await kamera.ayarla(d.taraf); } catch (e) {
+    kamera.kapat(e.name === 'NotAllowedError' ? 'Kamera izni verilmedi.' : 'Kamera açılamadı.');
+  }
+}
+
+/** Tahta hareketsizken saniyede birkaç kez çağrılır. */
+function kameraSabit(ornek) {
+  if (!goz.esas) { goz.esas = ornek; return; }
+  if (!['komut', 'rakip', 'farkli'].includes(d.asama) || d.terfi) return;
+  const { durum: sonuc, hamleler } = esle(fark(goz.esas, ornek), d.oyun, kamera.goz);
+  if (sonuc === 'yok') { goz.beri = 0; return; }
+  if (sonuc === 'anlasilmadi') {
+    // Taş havada tutuluyor ya da el tahtanın üstünde olabilir; hemen uyarma.
+    goz.beri ||= Date.now();
+    if (goz.uyarildi || Date.now() - goz.beri < 6000) return;
+    goz.uyarildi = true;
+    bildir('Tahtadaki değişikliği anlayamadım. Hamleyi söyle ya da tahtayı düzeltip Eşitle’ye bas.', true);
+    soyle('Tahtadaki değişikliği anlayamadım. Hamleyi söyler misin?');
+    return;
+  }
+  goz.sonraki = ornek;
+  const tavsiye = d.asama === 'komut' && hamleler.some((h) => h.san === d.tavsiye.hamle.san);
+  if (tavsiye) return oynadim();
+  if (sonuc === 'bulundu') return hamleGir(hamleler[0]);
+  if (d.asama === 'komut') d.asama = 'farkli';
+  d.terfi = hamleler;
+  bildir('Kamera emin olamadı. Hangisi oynandı?');
+  ciz('sec-0');
+  soyle(`Emin olamadım. ${hamleler.map((h) => `${h.from[0].toUpperCase()} ${h.from[1]}, ${h.to[0].toUpperCase()} ${h.to[1]}`).join(' mi, yoksa ')} mi?`);
 }
 
 // ---- Girdi ----
@@ -169,7 +219,7 @@ const kareSecilir = (kare) => d.oyun.moves({ square: kare, verbose: true }).leng
 
 function kareyeBas(kare) {
   const hamleler = d.secili ? d.oyun.moves({ square: d.secili, verbose: true }).filter((h) => h.to === kare) : [];
-  if (hamleler.length > 1) { d.terfi = hamleler; return ciz('terfi-q'); }
+  if (hamleler.length > 1) { d.terfi = hamleler; return ciz('sec-0'); }
   if (hamleler.length) return hamleGir(hamleler[0]);
   if (kare === d.secili) { d.secili = null; return ciz(kare); }
   d.secili = kare;
@@ -241,7 +291,9 @@ function mesaj() {
 function dugmeler() {
   const kutu = el('div', { class: 'dugmeler' });
   if (d.terfi) {
-    d.terfi.forEach((h) => kutu.append(dugme(`terfi-${h.promotion}`, `${TAS[h.promotion][0].toLocaleUpperCase('tr')}${TAS[h.promotion].slice(1)}`, () => hamleGir(h))));
+    const terfi = d.terfi.every((h) => h.promotion && h.to === d.terfi[0].to && h.from === d.terfi[0].from);
+    d.terfi.forEach((h, i) => kutu.append(dugme(`sec-${i}`, terfi ? TAS[h.promotion].replace(/^./u, (c) => c.toLocaleUpperCase('tr')) : `${h.from} → ${h.to}`.toUpperCase(), () => hamleGir(h))));
+    kutu.append(dugme('hicbiri', 'Hiçbiri', () => { d.terfi = null; d.secili = null; kameraEsitle(); bildir('Hamleyi söyle ya da tahtada seç.'); }));
     return kutu;
   }
   if (d.asama === 'komut') kutu.append(dugme('ana', 'Oynadım', oynadim, { ana: true }));
@@ -254,6 +306,10 @@ function dugmeler() {
     kutu.append(form);
   }
   if (dinlemeVar && d.asama !== 'bitti') kutu.append(dugme('mik', dinleyici.acik ? 'Dinliyorum' : 'Mikrofon', mikrofon, { basili: String(dinleyici.acik) }));
+  if (kamera && d.asama !== 'bitti' && d.asama !== 'hata') {
+    kutu.append(dugme('kamera', kamera.izliyor ? 'Kamera açık' : 'Kamera', () => (kamera.izliyor ? kamera.kapat() : kameraAc()), { basili: String(kamera.izliyor) }));
+    if (kamera.izliyor) kutu.append(dugme('esitle', 'Eşitle', () => { kameraEsitle(); bildir('Tahta ekrandakiyle aynı kabul edildi.'); }));
+  }
   if (d.asama !== 'dusunuyor') kutu.append(dugme('tekrar', 'Tekrarla', () => soyle(sonSoz)));
   if (d.asama === 'komut') kutu.append(dugme('farkli', 'Farklı oynadım', farkli));
   if (d.asama === 'farkli') kutu.append(dugme('geri', 'Vazgeç', tavsiyeyeDon));
@@ -267,6 +323,7 @@ function cik() {
   sus();
   dinleyici.kapat();
   d.asama = 'baslangic';
+  if (kamera?.acik) kamera.kapat();
   ciz();
 }
 
@@ -314,7 +371,7 @@ document.addEventListener('keydown', (e) => {
   const [x, y] = simdi && simdi !== document.body ? merkez(simdi) : [0, 0];
   let en = null;
   let enPuan = Infinity;
-  for (const n of kok.querySelectorAll('button:not(:disabled), input')) {
+  for (const n of (kamera?.ayarda ? kamera.kutu : kok).querySelectorAll('button:not(:disabled), input')) {
     if (n === simdi) continue;
     const [nx, ny] = merkez(n);
     const ileri = (nx - x) * yon[0] + (ny - y) * yon[1];
@@ -336,6 +393,7 @@ document.addEventListener('visibilitychange', () => {
   if (['baslangic', 'yardim'].includes(d.asama)) return;
   ekraniAcikTut();
   dinleyici.surdur();
+  kamera?.surdur();
 });
 
 ciz();

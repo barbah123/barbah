@@ -65,3 +65,17 @@ p { margin: 0 0 12px; }
   .baslangic p, .baslangic li { font-size: 17px; line-height: 1.3; }
 }
 @media (min-aspect-ratio: 9/10) and (min-width: 900px) { #kok { max-width: calc(100dvh + 40px); } }
+
+/* Kamera: ayar bitince video oynamayı sürdürsün diye gizlenir, kaldırılmaz. */
+#kamera { position: fixed; inset: 0; z-index: 10; background: #000; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: auto; }
+#kamera.gizli { inset: auto 0 0 auto; width: 2px; height: 2px; padding: 0; opacity: .01; overflow: hidden; pointer-events: none; }
+#kamera.gizli button { display: none; }
+#kamera .yonerge { min-height: 74px; margin: 0; max-width: 600px; width: 100%; }
+#kamera .sahne { position: relative; line-height: 0; }
+#kamera video { display: block; max-width: 100%; max-height: calc(100dvh - 260px); }
+#kamera svg { user-select: none; -webkit-user-select: none; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: move; }
+#kamera path { stroke: var(--vurgu); stroke-width: 1.5; fill: none; }
+#kamera circle { fill: rgb(0 0 0 / .45); stroke: var(--kaynak); stroke-width: 3; }
+#kamera text { fill: #fff; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+#kamera .ikili, #kamera .genis { width: 100%; max-width: 600px; margin: 0; }
+#kamera .ikili .dugme { min-height: 52px; font-size: 18px; }

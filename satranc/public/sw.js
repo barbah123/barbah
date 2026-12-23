@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma: motor önbellekten, geri kalanı önce ağdan.
-const ONBELLEK = 'satranc-1';
-const DOSYALAR = ['./', 'index.html', 'stil.css', 'uygulama.js', 'dil.js', 'motor.js', 'ses.js', 'manifest.webmanifest', 'ikon.svg',
+const ONBELLEK = 'satranc-2';
+const DOSYALAR = ['./', 'index.html', 'stil.css', 'uygulama.js', 'dil.js', 'motor.js', 'ses.js', 'kamera.js', 'gorme.js', 'manifest.webmanifest', 'ikon.svg',
   'vendor/chess.js', 'vendor/stockfish-19-lite-single.js', 'vendor/stockfish-19-lite-single.wasm'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(ONBELLEK).then((c) => c.addAll(DOSYALAR)).then(() => self.skipWaiting())));

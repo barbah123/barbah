@@ -20,6 +20,14 @@ bağlantının QR kodunu okut; adres HTTPS olmalı ve URL kodlanmalı:
 
 Üçüncü taraf uygulamalarda Türkçe sesin gözlükte çalıştığı Meta belgelerinde yazmıyor; komut her durumda ekranda görünür.
 
+## Telefon kamerasıyla izleme
+
+Telefonu tahtayı mümkün olduğunca tepeden (en az 60°, tercihen 75°+) görecek şekilde sabitle, oyunda **Kamera**'ya
+bas, dört noktayı oyun alanının köşelerine sürükle ve **İzlemeye başla** de. Sonra iki tarafın hamleleri de
+tahtadan okunur. Emin olamazsa seçenek sunar. Tahta ile ekran ayrışırsa tahtayı düzeltip **Eşitle**'ye bas.
+Görüntü cihazdan çıkmaz. Taşları tanımaz, değişen karelere uyan yasal hamleyi arar; bu yüzden oyun uygulamadaki
+konumdan başlamalıdır. Piyon terfisini vezir sayar. Doğruluk yalnızca yapay görüntülerle ölçüldü (`test/sahne.js`).
+
 ## Sesli komutlar
 
 | Ne zaman | Söyle |
@@ -42,6 +50,7 @@ npm test
 - `public/dil.js` — Türkçe tarif, gerekçe ve hamle anlama
 - `public/motor.js` — Stockfish 19 lite (UCI, Web Worker)
 - `public/ses.js` — konuşma ve dinleme
+- `public/gorme.js`, `public/kamera.js` — kameradan hamle bulma
 - `public/uygulama.js` — oyun akışı ve ekran
 - Yayın: main'e birleşince `.github/workflows/deploy-satranc.yml` Cloudflare Pages'e gönderir.
 - Yayınlanan dosyaları değiştirince `public/sw.js` içindeki `ONBELLEK` sürümünü artır (`vendor/` için zorunlu).

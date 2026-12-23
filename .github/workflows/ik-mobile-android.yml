@@ -1,0 +1,71 @@
+name: Rita Android → APK (test)
+
+# Elle başlatılır (Actions > "Rita Android → APK (test)" > Run workflow). EAS sunucularında Android
+# derlemesi yapar. Varsayılan "preview": doğrudan telefona kurulabilen APK; indirme bağlantısı iş
+# özetine yazılır (Expo'da QR kodlu kurulum sayfası da olur). "production": Google Play'e yüklenecek AAB.
+# İmza anahtarı (keystore) ilk derlemede EAS'ta oluşturulur ve orada saklanır; Play'e yüklenen
+# sürümler hep aynı anahtarla imzalanır.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'preview = test APK, production = Google Play AAB'
+        default: preview
+        type: choice
+        options: [preview, production]
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/ik-mobile-android.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ik/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_BUILD_NO_EXPO_GO_WARNING: 'true'
+      PROFILE: ${{ inputs.profile || 'preview' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ön koşullar
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "EXPO_TOKEN secret'ı yok (bkz. ik/docs/YAYIN.md)"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://api.ritaik.com/legal/privacy || true)
+          [ "$code" = "200" ] || { echo "https://api.ritaik.com yanıt vermiyor ($code)"; exit 1; }
+
+      - name: Kur
+        run: |
+          npm ci
+          npm run typecheck
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      - name: Derle
+        env:
+          EAS_NO_VCS: '1'
+        run: |
+          set -o pipefail
+          eas init --non-interactive --force
+          # İlk Android derlemesinde imza anahtarı EAS'ta otomatik oluşturulur
+          eas build --platform android --profile "$PROFILE" --non-interactive --json > "$RUNNER_TEMP/build.json"
+          cat "$RUNNER_TEMP/build.json"
+          url=$(jq -r '.[0].artifacts.buildUrl // .[0].artifacts.applicationArchiveUrl // empty' "$RUNNER_TEMP/build.json")
+          id=$(jq -r '.[0].id' "$RUNNER_TEMP/build.json")
+          ver=$(jq -r '"\(.[0].appVersion) (\(.[0].appBuildVersion))"' "$RUNNER_TEMP/build.json")
+          {
+            echo "## Rita Android · $PROFILE · $ver"
+            echo
+            echo "- İndir: $url"
+            echo "- Kurulum sayfası (QR kod): https://expo.dev/accounts/barbah/projects/rita/builds/$id"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: $url"

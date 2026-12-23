@@ -165,8 +165,9 @@ export function Verification() {
       <Card title="Doğrulama kuralları">
         <Toggle checked={a.device_binding} onChange={(v) => d.set('device_binding', v)} label="Cihaz eşleme"
           hint="Her çalışan yalnızca onaylı telefonundan kayıt yapar. Başkasının yerine basmayı önler." />
-        <div className="radio-cards" role="radiogroup" aria-label="Doğrulanamayan kayıtlar">
-          {[['review', 'Onaya düşür', 'Kayıt alınır, yönetici onaylar. Sahada çalışanlar için önerilir.'],
+        <div className="radio-cards radio-cards--3" role="radiogroup" aria-label="Doğrulanamayan kayıtlar">
+          {[['accept', 'Doğrudan kabul et', 'Uygulamadan yapılan giriş-çıkış onaya düşmez. Doğrulanamadıysa nedeni kayıtta görünür.'],
+            ['review', 'Onaya düşür', 'Kayıt alınır, yönetici onaylar. Sahada çalışanlar için önerilir.'],
             ['reject', 'Reddet', 'İşyerinde olmayan kayıt hiç alınmaz.']].map(([v, t, h]) => (
             <label key={v} className={'radio-card' + (a.unverified === v ? ' on' : '')}>
               <input type="radio" name="unverified" checked={a.unverified === v} onChange={() => d.set('unverified', v)} />

@@ -30,7 +30,7 @@ async function tenantView(env: Env, tid: string) {
   const t = await env.DB.prepare(
     `SELECT t.id, t.name, t.country, t.timezone, t.workdays, t.work_start, t.work_end, t.late_tolerance_min,
             t.morning_reminder_enabled, t.morning_reminder_time, t.evening_reminder_enabled, t.evening_reminder_time,
-            t.unverified_policy, t.visa_expiry_enabled, t.visa_expiry_days, t.auto_attendance_enabled, t.permissions,
+            COALESCE(t.punch_policy, t.unverified_policy) AS unverified_policy, t.visa_expiry_enabled, t.visa_expiry_days, t.auto_attendance_enabled, t.permissions,
             t.legal_name, t.tax_office, t.tax_no, t.phone, t.website, t.address,
             t.kvkk_version, t.kvkk_text IS NOT NULL AS kvkk_custom, t.created_at,
             s.plan, s.status AS subscription_status, s.seat_limit, s.trial_ends_at, s.current_period_end,
@@ -95,7 +95,12 @@ export async function tenantRoutes(request: Request, env: Env, path: string): Pr
         v = Math.round(Number(v));
         if (!(v >= 0 && v <= 180)) throw new HttpError(400, 'Tolerans 0–180 dk olmalı');
       }
-      if (k === 'unverified_policy' && v !== 'review' && v !== 'reject') throw new HttpError(400, "unverified_policy: 'review' | 'reject'");
+      if (k === 'unverified_policy') {
+        if (v !== 'accept' && v !== 'review' && v !== 'reject') throw new HttpError(400, "unverified_policy: 'accept' | 'review' | 'reject'");
+        sets.push('punch_policy = ?');
+        args.push(v);
+        if (v === 'accept') continue; // eski sütun yalnızca review/reject alır
+      }
       if (k === 'visa_expiry_days') {
         v = Math.round(Number(v));
         if (!(v >= 1 && v <= 180)) throw new HttpError(400, 'Vize uyarısı 1–180 gün önce olmalı');

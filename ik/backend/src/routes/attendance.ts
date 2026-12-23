@@ -207,8 +207,12 @@ export async function attendanceRoutes(request: Request, env: Env, path: string,
 
     // Ayarlar → Konum doğrulama: "doğrulanamayan kaydı reddet" seçiliyse kayıt hiç oluşturulmaz.
     if (decision.status === 'flagged') {
-      const t = await env.DB.prepare('SELECT unverified_policy FROM tenants WHERE id = ?').bind(c.tid).first<{ unverified_policy: string }>();
-      if (t?.unverified_policy === 'reject') {
+      const t = await env.DB.prepare('SELECT COALESCE(punch_policy, unverified_policy) AS policy FROM tenants WHERE id = ?')
+        .bind(c.tid)
+        .first<{ policy: string }>();
+      // "Kabul et": kayıt onaya düşmez; nedenler kayıtta bilgi olarak kalır
+      if (t?.policy === 'accept') decision.status = 'accepted';
+      else if (t?.policy === 'reject') {
         if (auto) return skip('Kayıt doğrulanamadı; butonla deneyin', { unverified: true });
         throw new HttpError(
           422,

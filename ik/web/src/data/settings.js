@@ -23,7 +23,7 @@ let state = {
         allowed_ips: ['85.105.12.0/24'], wifi_bssids: ['a4:2b:b0:11:22:33', 'a4:2b:b0:11:22:34'] },
     ],
     device_binding: true,
-    unverified: 'review',          // review: onaya düşer · reject: reddedilir
+    unverified: 'accept',          // accept: doğrudan alınır · review: onaya düşer · reject: reddedilir
     auto: true,                    // otomatik giriş-çıkış (bölge izleme)
     min_signals: 1,                // kaç doğrulama işaretinden biri yeterli
   },

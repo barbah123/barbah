@@ -695,3 +695,5 @@ textarea.input { height: auto; min-height: 64px; padding: 10px 12px; line-height
 .hl-row { width: 100%; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
 .hl-row:hover { background: var(--color-accent-tint, #eef6f8); }
 .hl-today { font-weight: 700; color: var(--color-accent-text, #0b6b86); font-size: var(--fs-md); white-space: nowrap; }
+.radio-cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .radio-cards--3 { grid-template-columns: minmax(0, 1fr); } }

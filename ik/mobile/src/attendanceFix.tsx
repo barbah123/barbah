@@ -6,12 +6,9 @@ import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Te
 import { api, AttendanceEvent, can, Correction, Me } from './api';
 import { colors, dayLabel, hhmm } from './theme';
 import { Badge, Button, Card, Chip, ErrorText, Input, s } from './ui';
+import { TimeField } from './DateField';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const normTime = (v: string) => {
-  const d = v.replace(/\D/g, '').slice(0, 4);
-  return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
-};
 
 /** Bu kullanıcı bu çalışanın kayıtlarını düzeltebilir mi? (sunucudaki kuralın aynısı) */
 export function canFix(me: Me, employeeId: string): boolean {
@@ -31,7 +28,7 @@ export const CORR_STATUS: Record<Correction['status'], [string, string]> = {
 function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' }}>
         <View style={{ backgroundColor: colors.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '90%' }}>
           <View style={[s.row, { justifyContent: 'space-between', padding: 16, paddingBottom: 8 }]}>
             <Text style={[s.h2, { marginBottom: 0, flex: 1 }]}>{title}</Text>
@@ -79,8 +76,8 @@ export function CorrectionForm({ date, onClose, onSent }: { date: string | null;
       </Text>
       <Input label="Açıklama" value={msg} onChangeText={setMsg} multiline placeholder="Ör. Çıkışta telefonum kapalıydı, 18:05'te çıktım" style={{ minHeight: 70 }} />
       <View style={[s.row, { gap: 10 }]}>
-        <View style={{ flex: 1 }}><Input label="Doğru giriş (isteğe bağlı)" value={inT} onChangeText={(v) => setIn(normTime(v))} placeholder="09:00" keyboardType="number-pad" /></View>
-        <View style={{ flex: 1 }}><Input label="Doğru çıkış (isteğe bağlı)" value={outT} onChangeText={(v) => setOut(normTime(v))} placeholder="18:00" keyboardType="number-pad" /></View>
+        <View style={{ flex: 1 }}><TimeField label="Doğru giriş (isteğe bağlı)" value={inT} onChange={setIn} placeholder="09:00" initial="09:00" /></View>
+        <View style={{ flex: 1 }}><TimeField label="Doğru çıkış (isteğe bağlı)" value={outT} onChange={setOut} placeholder="18:00" initial="18:00" /></View>
       </View>
       <ErrorText text={error} />
       <Button title="Talebi gönder" onPress={send} loading={busy} />
@@ -198,7 +195,7 @@ export function DayEditor({ target, onClose, onChanged }: {
             <Chip label="Giriş" active={edit.type === 'in'} onPress={() => setEdit({ ...edit, type: 'in' })} />
             <Chip label="Çıkış" active={edit.type === 'out'} onPress={() => setEdit({ ...edit, type: 'out' })} />
           </View>
-          <Input label="Saat" value={edit.time} onChangeText={(v) => setEdit({ ...edit, time: normTime(v) })} placeholder="18:00" keyboardType="number-pad" />
+          <TimeField label="Saat" value={edit.time} onChange={(v) => setEdit({ ...edit, time: v })} placeholder="18:00" initial={edit.time || '18:00'} clearable={false} />
           <View style={[s.row, { gap: 10 }]}>
             <Button title="Vazgeç" variant="outline" onPress={() => setEdit(null)} style={{ flex: 1 }} />
             <Button title="Kaydet" onPress={save} loading={busy === 'save'} style={{ flex: 1 }} />

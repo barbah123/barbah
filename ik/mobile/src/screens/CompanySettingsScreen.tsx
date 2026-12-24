@@ -3,6 +3,7 @@ import { Alert, ScrollView, Switch, Text, View } from 'react-native';
 import { api, Me, TenantSettings } from '../api';
 import { colors } from '../theme';
 import { Button, Card, Chip, ErrorText, Header, Input, s } from '../ui';
+import { TimeField } from '../DateField';
 
 const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const SUB: Record<string, string> = { trialing: 'Deneme', active: 'Aktif', past_due: 'Ödeme gecikti', canceled: 'İptal' };
@@ -63,8 +64,8 @@ export default function CompanySettingsScreen({ me, onBack, onDeleted }: { me: M
             {DAYS.map((d, i) => <Chip key={d} label={d} active={t.workdays.includes(i + 1)} onPress={() => toggleDay(i + 1)} />)}
           </View>
           <View style={[s.row, { gap: 10 }]}>
-            <View style={{ flex: 1 }}><Input label="Mesai başlangıcı" value={t.work_start} onChangeText={(v) => up({ work_start: v })} placeholder="09:00" /></View>
-            <View style={{ flex: 1 }}><Input label="Mesai bitişi" value={t.work_end} onChangeText={(v) => up({ work_end: v })} placeholder="18:00" /></View>
+            <View style={{ flex: 1 }}><TimeField label="Mesai başlangıcı" value={t.work_start} onChange={(v) => up({ work_start: v })} initial="09:00" clearable={false} /></View>
+            <View style={{ flex: 1 }}><TimeField label="Mesai bitişi" value={t.work_end} onChange={(v) => up({ work_end: v })} initial="18:00" clearable={false} /></View>
           </View>
           <Input label="Geç kalma toleransı (dk)" keyboardType="number-pad" value={String(t.late_tolerance_min)}
             onChangeText={(v) => up({ late_tolerance_min: Number(v.replace(/\D/g, '')) || 0 })} />
@@ -87,12 +88,12 @@ export default function CompanySettingsScreen({ me, onBack, onDeleted }: { me: M
             title="Sabah giriş hatırlatması" sub="Çalışma günlerinde, henüz giriş yapmamış olanlara günde bir kez"
             value={t.morning_reminder_enabled} onChange={(v) => up({ morning_reminder_enabled: v })}
           />
-          {t.morning_reminder_enabled && <Input label="Saat" value={t.morning_reminder_time} onChangeText={(v) => up({ morning_reminder_time: v })} placeholder="08:45" />}
+          {t.morning_reminder_enabled && <TimeField label="Saat" value={t.morning_reminder_time} onChange={(v) => up({ morning_reminder_time: v })} initial="08:45" clearable={false} />}
           <ToggleRow
             title="Çıkış hatırlatması" sub="Çalışma günlerinde bu saatte hâlâ içeride görünenlere (arifede 13:00)"
             value={t.evening_reminder_enabled} onChange={(v) => up({ evening_reminder_enabled: v })}
           />
-          {t.evening_reminder_enabled && <Input label="Saat" value={t.evening_reminder_time} onChangeText={(v) => up({ evening_reminder_time: v })} placeholder="18:00" />}
+          {t.evening_reminder_enabled && <TimeField label="Saat" value={t.evening_reminder_time} onChange={(v) => up({ evening_reminder_time: v })} initial="18:00" clearable={false} />}
         </Card>
 
         <ErrorText text={error} />

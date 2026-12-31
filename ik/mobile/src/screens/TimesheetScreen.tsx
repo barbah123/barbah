@@ -1,6 +1,6 @@
 // Aylık puantajım: çalışan ayın giriş-çıkışlarını inceler; ay sonunda doğruysa onaylar (elektronik onay), yanlışsa itiraz eder.
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { api, MonthSheet, SignoffStatus } from '../api';
 import { colors, dayLabel, duration, hhmm } from '../theme';
 import { Badge, Button, Card, ErrorText, Header, Input, s } from '../ui';
@@ -52,11 +52,17 @@ export default function TimesheetScreen({ onBack, initialMonth }: { onBack: () =
 
   async function sign(decision: 'approve' | 'dispute') {
     if (!sheet) return;
+    Keyboard.dismiss();
     setBusy(true); setError(null);
     try {
       setSheet(await api.timesheet.sign({ month: sheet.month, decision, hash: sheet.hash, note: decision === 'dispute' ? dispute ?? '' : undefined }));
       setDispute(null);
-    } catch (e: any) { setError(e.message); await load(); } finally { setBusy(false); }
+    } catch (e: any) {
+      // Hata, klavye ya da kaydırma yüzünden görünmeyebilir: açıkça göster; yazılan itiraz metni korunur
+      setError(e.message);
+      if (Platform.OS === 'web') globalThis.alert?.(e.message); else Alert.alert(decision === 'dispute' ? 'İtiraz gönderilemedi' : 'Onaylanamadı', e.message);
+      await load();
+    } finally { setBusy(false); }
   }
 
   if (!sheet) {
@@ -79,7 +85,7 @@ export default function TimesheetScreen({ onBack, initialMonth }: { onBack: () =
   return (
     <View style={s.screen}>
       <Header title="Aylık puantajım" onBack={onBack} />
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={[s.row, { justifyContent: 'space-between', marginBottom: 12 }]}>
           <Pressable onPress={() => go(-1)} hitSlop={10}><Text style={{ color: colors.primary, fontSize: 16 }}>‹ Önceki</Text></Pressable>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{sheet.month_name}</Text>

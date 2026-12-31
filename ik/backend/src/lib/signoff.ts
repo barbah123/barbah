@@ -53,7 +53,11 @@ export function totalsOf(days: DayLike[], today: string): MonthTotals {
 
 /** Çalışanın onayladığı şeyin kendisi: gün gün giriş, çıkış, süre. Sıra ve alanlar sabit (aynı veri = aynı iz). */
 export function snapshotOf(employeeId: string, month: string, days: DayLike[]) {
-  const ds = [...days].sort((a, b) => a.date.localeCompare(b.date));
+  // Devam eden günün süresi her an artar: imzalanan iz bu yüzden değişmesin diye o gün süresiz (0) alınır.
+  // Çıkış yapılınca gün kapanır ve iz değişir; o zaman yeniden onay istenir.
+  const ds = [...days]
+    .map((d) => ((d as DayLike & { open?: boolean }).open ? { ...d, worked_seconds: 0 } : d))
+    .sort((a, b) => a.date.localeCompare(b.date));
   return {
     v: 1,
     employee_id: employeeId,

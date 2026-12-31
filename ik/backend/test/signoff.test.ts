@@ -63,3 +63,11 @@ test('ay sonu bildirim zamanı', () => {
   assert.deepEqual(timesheetNoticeDue('2026-12-03', 10 * 60), { kind: 'timesheet_reminder', month: '2026-11' });
   assert.deepEqual(timesheetNoticeDue('2027-01-03', 11 * 60), { kind: 'timesheet_reminder', month: '2026-12' });
 });
+
+test('devam eden gün (içeride) imza izini her dakika değiştirmez', async () => {
+  const { snapshotOf: snap } = await import('../src/lib/signoff.ts');
+  const day = (w: number) => ({ date: '2026-12-31', kind: 'workday', first_in: 1000, last_out: null, worked_seconds: w, late_minutes: 0, missing_out: false, flagged: 0, open: true });
+  assert.deepEqual(snap('e1', '2026-12', [day(1500)]), snap('e1', '2026-12', [day(1560)]));
+  const closed = { ...day(3600), open: false, last_out: 4600 };
+  assert.notDeepEqual(snap('e1', '2026-12', [day(1500)]), snap('e1', '2026-12', [closed]));
+});
